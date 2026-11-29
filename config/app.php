@@ -41,8 +41,10 @@ return [
 
     'debug' => (bool) env('APP_DEBUG', false),
 
-    // Local testing only: shows a one-click "Demo login" on the login page. Keep false on any real server.
+    // Testing only: shows one-click "Demo login" buttons on the login page. Answers only the local
+    // network unless demo_public is also on. Keep both false once real customer data is in.
     'demo' => (bool) env('APP_DEMO', false),
+    'demo_public' => (bool) env('APP_DEMO_PUBLIC', false),
 
     /*
     |--------------------------------------------------------------------------

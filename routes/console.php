@@ -31,6 +31,7 @@ Artisan::command('production:check', function (Migrator $migrator) {
 
     $addCheck('Environment', app()->environment('production'), 'APP_ENV must be production.');
     $addCheck('Debug mode', config('app.debug') === false, 'APP_DEBUG must be false.');
+    $addCheck('Demo login', ! config('app.demo') && ! config('app.demo_public'), 'APP_DEMO and APP_DEMO_PUBLIC must be false.');
     $addCheck('Application key', filled(config('app.key')), 'APP_KEY must be configured.');
     $addCheck('Public URL', $isPublicHttpsUrl, 'APP_URL must use the final public HTTPS domain.');
     $addCheck('Session encryption', config('session.encrypt') === true, 'SESSION_ENCRYPT must be true.');

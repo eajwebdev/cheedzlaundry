@@ -7,20 +7,20 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Validator;
-use Illuminate\Support\Str;
-use Symfony\Component\HttpFoundation\IpUtils;
 use App\Models\AttendanceEmployee;
 use App\Models\Branch;
 use App\Models\Customer;
 use App\Models\User;
 use App\Support\Activity;
 use App\Support\Booking;
+use App\Support\DemoAccounts;
 
 class LoginController extends Controller
 {
-    public function showLogin()
+    public function showLogin(Request $request)
     {
         return view('auth.login', [
+            'demoAccounts' => DemoAccounts::allowed($request) ? DemoAccounts::options() : [],
             'branches' => Branch::query()
                 ->where('is_active', true)
                 ->orderBy('name')
@@ -102,23 +102,26 @@ class LoginController extends Controller
     }
 
     /**
-     * One-click sign-in as a demo super admin, for local testing (APP_DEMO=true).
-     * Answers only requests from this machine or the local network, so the flag
-     * left on by mistake on a public server still opens nothing.
+     * One-click sign-in as a demo account, for testing (APP_DEMO=true). See
+     * DemoAccounts::allowed() for which requests it answers.
      */
-    public function demoLogin(Request $request)
+    public function demoLogin(Request $request, string $account = 'super_admin')
     {
-        abort_unless(config('app.demo') && IpUtils::checkIp((string) $request->ip(), IpUtils::PRIVATE_SUBNETS), 404);
+        abort_unless(DemoAccounts::allowed($request), 404);
+        abort_unless(array_key_exists($account, DemoAccounts::options()), 404);
 
-        $user = User::firstOrCreate(['username' => 'demo'], [
-            'name' => 'Demo Admin',
-            'role' => 'super_admin',
-            'status' => 'active',
-            // Never typed anywhere: the account can only be entered through this action.
-            'password' => Hash::make(Str::random(40)),
-        ]);
+        // Nothing posted here may steer the sign-in: no long-lived cookie that
+        // outlasts the demo flag, no other branch, no redirect elsewhere.
+        $request->replace([]);
 
-        return $this->loginStaff($request, $user);
+        $isCustomer = $account === DemoAccounts::CUSTOMER;
+        $demo = $isCustomer ? DemoAccounts::customer() : DemoAccounts::staff($account);
+
+        if (! $demo) {
+            return back()->withErrors(['login' => 'Add an active branch before using this demo account.']);
+        }
+
+        return $isCustomer ? $this->loginCustomer($request, $demo) : $this->loginStaff($request, $demo);
     }
 
     private function loginStaff(Request $request, User $user)

@@ -66,11 +66,17 @@
                 </button>
             </form>
 
-            @if(config('app.demo'))
-                {{-- Local testing only (APP_DEMO=true): signs in as the demo super admin. --}}
-                <form method="POST" action="{{ route('login.demo') }}" class="mt-3">
+            @if($demoAccounts)
+                {{-- Testing only (APP_DEMO=true): one click signs in as that demo account. --}}
+                <form method="POST" action="{{ route('login.demo') }}" class="mt-6 border-t border-cc-line pt-5">
                     @csrf
-                    <button type="submit" class="cc-btn-outline w-full">Demo login (super admin)</button>
+                    <p class="text-center text-sm font-semibold text-cc-ink">Demo login</p>
+                    <div class="mt-3 grid grid-cols-2 gap-2">
+                        @foreach($demoAccounts as $account => $label)
+                            <button type="submit" formaction="{{ route('login.demo', $account) }}"
+                                    class="cc-btn-outline w-full {{ $loop->last && $loop->odd ? 'col-span-2' : '' }}">{{ $label }}</button>
+                        @endforeach
+                    </div>
                 </form>
             @endif
 

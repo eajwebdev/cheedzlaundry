@@ -3,6 +3,7 @@
 ## Required environment
 
 - Set `APP_ENV=production` and `APP_DEBUG=false`.
+- Set `APP_DEMO=false` and `APP_DEMO_PUBLIC=false`, and start from a database no demo tester has used.
 - Set `APP_URL` to the final HTTPS domain.
 - Keep `APP_TIMEZONE=Asia/Manila`.
 - Use `LOG_STACK=daily` and `LOG_LEVEL=warning`.
