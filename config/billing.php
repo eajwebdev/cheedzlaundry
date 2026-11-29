@@ -23,9 +23,10 @@ return [
     /*
     | How many days a branch may keep using the system after the due date
     | before the system is hard-locked behind the payment gateway.
-    | "Overdue by 2 days" => locked once today is >= due_date + this value.
+    | Locked once today is >= due_date + this value: 4 allows three days late,
+    | as quoted (EAJ-2026-013: "over 3 days late").
     */
-    'lock_grace_days' => (int) env('BILLING_LOCK_GRACE_DAYS', 2),
+    'lock_grace_days' => (int) env('BILLING_LOCK_GRACE_DAYS', 4),
 
     /*
     | PayMongo minimum chargeable amount (PHP). Amounts below this cannot be

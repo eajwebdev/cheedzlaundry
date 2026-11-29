@@ -42,6 +42,7 @@
         'blocked' => $gates !== [] || $readOnly,
         'salesMatch' => $sales['matches'],
         'machines' => $machines,
+        'machinesChecked' => (bool) old('machines_checked', $reading?->machines_checked ?? false),
         'extraReasons' => array_keys($nonJobCycleReasons),
         'faultReasons' => array_keys($counterFaultReasons),
     ];
@@ -280,7 +281,7 @@ function zReading(state, chips) {
             <div class="mb-3 flex items-start justify-between gap-2">
                 <div>
                     <h2 class="text-base font-semibold">Step 2 · Machine count</h2>
-                    <p class="text-xs text-muted">Filled in automatically from the job orders. Change a count only if the machine really ran a different number of times.</p>
+                    <p class="text-xs text-muted">Filled in automatically from the job orders. Look at each machine's own counter and change a count that is different. Washes and dries started after the last closing are included here.</p>
                 </div>
                 <span class="rounded-full border px-3 py-1 text-xs font-semibold" :class="tone(steps().machines.tone)" x-text="steps().machines.text"></span>
             </div>
@@ -298,7 +299,7 @@ function zReading(state, chips) {
                                     <td class="px-2 py-2 font-semibold" x-text="row.label"></td>
                                     <td class="px-2 py-2 text-xs text-muted" x-text="row.model"></td>
                                     <td class="px-2 py-2" x-text="row.system"></td>
-                                    <td class="px-2 py-2"><input :name="field(row, 'count')" x-model.number="row.count" :placeholder="row.system" type="number" min="0" max="999999" step="1" inputmode="numeric" class="h-11 w-24 rounded-md border border-border bg-white px-2 text-right font-semibold dark:border-gray-800 dark:bg-gray-950" :aria-label="'Count ' + row.label"></td>
+                                    <td class="px-2 py-2"><input :name="field(row, 'count')" x-model.number="row.count" @input="row.auto = false" :placeholder="row.system" type="number" min="0" max="999999" step="1" inputmode="numeric" class="h-11 w-24 rounded-md border border-border bg-white px-2 text-right font-semibold dark:border-gray-800 dark:bg-gray-950" :aria-label="'Count ' + row.label"><input type="hidden" :name="field(row, 'auto')" :value="row.auto ? 1 : 0"></td>
                                     <td class="px-2 py-2 font-semibold" x-text="signed(diff(row))"></td>
                                     <td class="px-2 py-2"><span class="inline-block rounded-full border px-3 py-1 text-xs font-semibold" :class="tone(machineState(row).tone)" x-text="machineState(row).text"></span></td>
                                 </tr>
@@ -342,6 +343,13 @@ function zReading(state, chips) {
                     </table>
                 </div>
                 <p class="mt-2 text-xs text-muted" x-text="totalsLine()"></p>
+                <label class="mt-3 flex items-start gap-2 rounded-md border border-border bg-smoke p-3 text-sm font-semibold dark:border-gray-800 dark:bg-gray-950">
+                    <input type="hidden" name="machines_checked" value="0">
+                    <input type="checkbox" name="machines_checked" value="1" x-model="machinesChecked" class="mt-0.5 h-5 w-5 rounded border-border">
+                    <span>I looked at every machine and these counts match
+                        <span class="block text-xs font-normal text-muted">If not ticked, it still saves, and the Z-Reading shows "Not checked on machines".</span>
+                    </span>
+                </label>
             @endif
         </section>
 

@@ -265,8 +265,11 @@ class BillingController extends Controller
             'paid_from' => ['nullable', Rule::in(['store_cash'])],
         ]);
 
-        DB::transaction(function () use ($billingRecord, $validated, $request): void {
+        $next = DB::transaction(function () use ($billingRecord, $validated, $request): ?BranchBillingRecord {
+            // Locked, so a double tap or an online payment cannot pay it twice.
+            $billingRecord->setRawAttributes(BranchBillingRecord::query()->lockForUpdate()->findOrFail($billingRecord->id)->getAttributes(), true);
             $billingRecord->loadMissing('branch');
+            $alreadyPaid = $billingRecord->status === 'paid';
 
             $expense = $billingRecord->expense;
             $shouldAddExpense = (bool) ($validated['add_to_expenses'] ?? false);
@@ -315,9 +318,13 @@ class BillingController extends Controller
                 'paid_by' => $request->user()->id,
                 'expense_id' => $expense?->id,
             ]);
+
+            // Correcting the details of a bill already paid does not bill again.
+            return $alreadyPaid ? null : $this->billing->createCycleAfter($billingRecord, $request->user()->id);
         });
 
-        return back()->with('success', 'Billing record marked as paid.');
+        return back()->with('success', 'Billing record marked as paid.'
+            .($next ? ' Next bill: '.$next->periodLabel().', due '.$next->due_date->format('M d, Y').'.' : ''));
     }
 
     private function dueDate(int $year, int $month, int $dueDay): Carbon

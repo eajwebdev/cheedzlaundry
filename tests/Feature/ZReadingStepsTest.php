@@ -200,8 +200,8 @@ class ZReadingStepsTest extends TestCase
 
         $this->actingAs($this->attendant)->get(route('admin.z-readings.create', ['business_date' => self::DATE]))
             ->assertOk()
-            ->assertSee('\\u0022count\\u0022:1,\\u0022system\\u0022:1', false)
-            ->assertSee('\\u0022count\\u0022:0,\\u0022system\\u0022:0', false)
+            ->assertSee('\\u0022count\\u0022:1,\\u0022auto\\u0022:true,\\u0022system\\u0022:1', false)
+            ->assertSee('\\u0022count\\u0022:0,\\u0022auto\\u0022:true,\\u0022system\\u0022:0', false)
             ->assertDontSee('[beginning]')
             ->assertDontSee('[ending]');
 
@@ -217,7 +217,78 @@ class ZReadingStepsTest extends TestCase
         ]))->assertSessionHasNoErrors();
         $this->assertSame('explained', $this->z()->machine_counters[1]['wash']['reconciliation_status']);
         $this->actingAs($this->admin)->get(route('admin.z-readings.create', ['business_date' => self::DATE]))
-            ->assertSee('\\u0022count\\u0022:2,\\u0022system\\u0022:1', false);
+            ->assertSee('\\u0022count\\u0022:2,\\u0022auto\\u0022:false,\\u0022system\\u0022:1', false);
+    }
+
+    public function test_a_count_not_typed_over_follows_cycles_started_while_the_page_was_open(): void
+    {
+        $this->wash(machine: 1);
+        $this->wash(machine: 2);
+        // The page opened before these two washes: 0 was shown for both. Machine 2 was typed over.
+        $payload = $this->payload(['machine_counters' => [
+            1 => ['wash' => ['count' => 0, 'auto' => 1]],
+            2 => ['wash' => ['count' => 0, 'auto' => 0]],
+        ]]);
+
+        $this->actingAs($this->attendant)->post(route('admin.z-readings.store'), $payload)->assertSessionHasNoErrors();
+
+        $counters = $this->z()->machine_counters;
+        $this->assertSame([1, 'matched'], [$counters[1]['wash']['total'], $counters[1]['wash']['reconciliation_status']]);
+        $this->assertSame([0, 'counter_low'], [$counters[2]['wash']['total'], $counters[2]['wash']['reconciliation_status']]);
+    }
+
+    public function test_every_cycle_is_in_exactly_one_z_reading_even_after_closing(): void
+    {
+        $this->wash(machine: 1); // 10:00 on Nov 06
+        $this->actingAs($this->attendant)->post(route('admin.z-readings.store'), $this->payload(['float_for_tomorrow' => 1814]))->assertSessionHasNoErrors(); // closed 18:00
+        $this->wash(machine: 1, at: self::DATE.' 19:30:00');
+        $this->travelTo('2026-11-07 18:00:00');
+        $this->wash(machine: 1, at: '2026-11-07 09:00:00');
+
+        // Reopening or editing Nov 06 keeps its own count.
+        $this->actingAs($this->admin)->get(route('admin.z-readings.create', ['business_date' => self::DATE]))
+            ->assertSee('\\u0022count\\u0022:1,\\u0022auto\\u0022:true,\\u0022system\\u0022:1', false);
+
+        $this->openShop('2026-11-07', 1814, 1814, 0);
+        $this->actingAs($this->attendant)->post(route('admin.z-readings.store'), $this->payload([
+            'business_date' => '2026-11-07', 'cash_count' => ['1' => 1814], 'float_for_tomorrow' => 1814,
+            'deposit_slip_amount' => null, 'deposit_slip_ref' => null,
+        ]))->assertSessionHasNoErrors();
+
+        $next = ZReading::query()->whereDate('business_date', '2026-11-07')->sole();
+        $this->assertSame(1, $this->z()->machine_counters[1]['wash']['total']);
+        $this->assertSame(2, $next->machine_counters[1]['wash']['total']); // 19:30 last night + 09:00 today
+        $this->assertSame(3, CycleRecord::query()->count());
+    }
+
+    public function test_a_day_closed_the_next_morning_counts_its_whole_day_once(): void
+    {
+        $this->wash(machine: 1, at: self::DATE.' 21:00:00');
+        $this->travelTo('2026-11-07 08:00:00');
+        $this->wash(machine: 1, at: '2026-11-07 07:30:00');
+
+        $this->actingAs($this->attendant)->post(route('admin.z-readings.store'), $this->payload(['float_for_tomorrow' => 1814]))->assertSessionHasNoErrors();
+        $this->assertSame(1, $this->z()->machine_counters[1]['wash']['total']);
+
+        $this->travelTo('2026-11-07 18:00:00');
+        $this->openShop('2026-11-07', 1814, 1814, 0);
+        $this->actingAs($this->attendant)->post(route('admin.z-readings.store'), $this->payload([
+            'business_date' => '2026-11-07', 'cash_count' => ['1' => 1814], 'float_for_tomorrow' => 1814,
+            'deposit_slip_amount' => null, 'deposit_slip_ref' => null,
+        ]))->assertSessionHasNoErrors();
+        $this->assertSame(1, ZReading::query()->whereDate('business_date', '2026-11-07')->sole()->machine_counters[1]['wash']['total']);
+    }
+
+    public function test_it_records_whether_the_machines_were_checked_without_blocking(): void
+    {
+        $this->actingAs($this->attendant)->post(route('admin.z-readings.store'), $this->payload())->assertSessionHasNoErrors();
+        $this->assertFalse($this->z()->machines_checked);
+        $this->get(route('admin.z-readings.index'))->assertSee('Not checked on machines');
+
+        $this->actingAs($this->admin)->post(route('admin.z-readings.store'), $this->payload(['machines_checked' => 1, 'edit_reason' => 'Checked']))->assertSessionHasNoErrors();
+        $this->assertTrue($this->z()->machines_checked);
+        $this->get(route('admin.z-readings.index'))->assertSee('Checked on machines')->assertDontSee('Not checked on machines');
+        $this->get(route('admin.z-readings.pdf', $this->z()))->assertOk();
     }
 
     public function test_a_machine_with_fewer_cycles_can_be_explained_with_a_reason(): void
@@ -359,11 +430,11 @@ class ZReadingStepsTest extends TestCase
         ], $overrides, ['branch_id' => $this->branch->id]);
     }
 
-    private function wash(int $machine): void
+    private function wash(int $machine, string $at = self::DATE.' 10:00:00'): void
     {
         CycleRecord::query()->create([
             'job_order_id' => $this->order->id, 'user_id' => $this->admin->id, 'cycle_type' => 'wash',
-            'machine_number' => $machine, 'cycle_number' => 1, 'started_at' => self::DATE.' 10:00:00', 'ended_at' => self::DATE.' 11:00:00',
+            'machine_number' => $machine, 'cycle_number' => 1, 'started_at' => $at, 'ended_at' => $at,
         ]);
     }
 

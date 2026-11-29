@@ -76,6 +76,9 @@
                                 @else
                                     <span class="rounded-md bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-700">Matched</span>
                                 @endif
+                                @if($history->machines_checked !== null)
+                                    <p class="mt-1 text-[11px] {{ $history->machines_checked ? 'text-emerald-700' : 'text-amber-700' }}">{{ $history->machines_checked ? 'Checked on machines' : 'Not checked on machines' }}</p>
+                                @endif
                                 @if($history->documentedNonJobCycles() > 0)
                                     <p class="mt-1 text-[11px] text-muted">{{ $history->documentedNonJobCycles() }} documented non-job</p>
                                 @endif

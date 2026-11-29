@@ -21,7 +21,7 @@ class SubscriptionBillingService
 
     public function lockGraceDays(): int
     {
-        return max(0, (int) config('billing.lock_grace_days', 2));
+        return max(0, (int) config('billing.lock_grace_days', 4));
     }
 
     /**
@@ -211,25 +211,31 @@ class SubscriptionBillingService
                 'paid_by' => $data['paid_by'] ?? null,
             ]);
 
-            $branch = $record->branch()->first();
-
-            if ($branch && $record->subscription_end_date) {
-                $price = $this->priceFor($branch);
-
-                if ($price !== null) {
-                    $nextStart = $record->subscription_end_date->copy()->addDay();
-
-                    $exists = $branch->billingRecords()
-                        ->whereDate('subscription_start_date', $nextStart->toDateString())
-                        ->exists();
-
-                    if (! $exists) {
-                        $this->createRecord($branch, $nextStart, $price, $data['paid_by'] ?? null);
-                    }
-                }
-            }
+            $this->createCycleAfter($record, $data['paid_by'] ?? null);
 
             return $record;
         });
+    }
+
+    /**
+     * The bill that follows a paid one, so the branch keeps being billed. Null
+     * when another record already covers that day, or no price is known.
+     */
+    public function createCycleAfter(BranchBillingRecord $record, ?int $generatedBy = null): ?BranchBillingRecord
+    {
+        $branch = $record->branch()->first();
+
+        if (! $branch || ! $record->subscription_end_date) {
+            return null;
+        }
+
+        $nextStart = $record->subscription_end_date->copy()->addDay();
+        $covered = $branch->billingRecords()
+            ->whereDate('subscription_start_date', '<=', $nextStart->toDateString())
+            ->whereDate('subscription_end_date', '>=', $nextStart->toDateString())
+            ->exists();
+        $price = $this->priceFor($branch);
+
+        return $covered || $price === null ? null : $this->createRecord($branch, $nextStart, $price, $generatedBy);
     }
 }

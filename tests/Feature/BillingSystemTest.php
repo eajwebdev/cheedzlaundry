@@ -566,6 +566,45 @@ class BillingSystemTest extends TestCase
         $this->assertSame(0, BranchExpense::where('source', 'branch_billing')->where('source_id', $record->id)->count());
     }
 
+    public function test_marking_paid_creates_the_next_bill_once_and_skips_a_covered_period(): void
+    {
+        $this->completeSystemSettings();
+        $superAdmin = User::factory()->create(['role' => 'super_admin']);
+        $branch = $this->createBranch('Renewing Branch', 'REN');
+        $branch->forceFill(['subscription_price' => 4499])->save();
+        $bill = fn (string $start, string $end) => BranchBillingRecord::create([
+            'branch_id' => $branch->id, 'billing_month' => 12, 'billing_year' => 2026, 'amount' => 4499, 'status' => 'unpaid',
+            'subscription_start_date' => $start, 'subscription_end_date' => $end, 'due_date' => $start,
+        ]);
+        $first = $bill('2026-12-15', '2027-01-14');
+        $pay = fn (BranchBillingRecord $record) => $this->actingAs($superAdmin)
+            ->patch(route('admin.billing.records.mark-paid', $record), ['payment_date' => '2026-12-15', 'payment_method' => 'Cash'])
+            ->assertRedirect();
+
+        $pay($first)->assertSessionHas('success', fn ($message) => str_contains($message, 'due Jan 15, 2027'));
+
+        $next = BranchBillingRecord::query()->where('status', 'unpaid')->sole();
+        $this->assertSame('2027-01-15', $next->subscription_start_date->toDateString());
+        $this->assertSame('2027-02-14', $next->subscription_end_date->toDateString());
+        $this->assertSame('4499.00', $next->amount);
+
+        // Saving the payment details again adds nothing, even after that bill is removed.
+        $pay($first);
+        $this->assertSame(2, BranchBillingRecord::query()->count());
+        $next->delete();
+        $pay($first);
+        $this->assertSame(1, BranchBillingRecord::query()->count());
+
+        // A year already billed ahead covers the next day, so no extra monthly bill.
+        $bill('2027-01-01', '2027-12-31')->update(['status' => 'paid']);
+        $late = $bill('2026-11-15', '2026-12-14');
+        $first->update(['status' => 'unpaid']);
+        $pay($first);
+        $pay($late);
+        $this->assertSame(0, BranchBillingRecord::query()->where('status', 'unpaid')->count());
+        $this->assertSame(3, BranchBillingRecord::query()->count());
+    }
+
     private function completeSystemSettings(): void
     {
         SystemSetting::query()->create([

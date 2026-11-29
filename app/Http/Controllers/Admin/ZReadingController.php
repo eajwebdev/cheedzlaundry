@@ -171,7 +171,9 @@ class ZReadingController extends Controller
             'deposit_slip_ref' => ['nullable', 'string', 'max:50'],
             'float_for_tomorrow' => ['nullable', 'numeric', 'min:0', 'max:999999999.99'],
             'machine_counters' => ['nullable', 'array'],
+            'machines_checked' => ['nullable', 'boolean'],
             'machine_counters.*.*.count' => ['nullable', 'integer', 'min:0', 'max:999999'],
+            'machine_counters.*.*.auto' => ['nullable', 'boolean'],
             'machine_counters.*.*.non_job_cycles' => ['nullable', 'array'],
             'machine_counters.*.*.non_job_cycles.*' => ['nullable', 'integer', 'min:0', 'max:999999'],
             'machine_counters.*.*.notes' => ['nullable', 'string', 'max:500'],
@@ -196,6 +198,8 @@ class ZReadingController extends Controller
             throw ValidationException::withMessages(['edit_reason' => 'Give a reason for changing a saved Z-Reading.']);
         }
 
+        // Taken before counting, so a cycle started while this saves goes to the next Z-Reading.
+        $closedAt = now();
         $summary = $this->summary($branchId, $businessDate);
         $shopCash = $summary['shop_cash'];
         if (! $shopCash['opening'] && ! $existing) {
@@ -229,7 +233,7 @@ class ZReadingController extends Controller
         }
 
         try {
-            [$reading, $changed] = DB::transaction(function () use ($request, $validated, $branchId, $businessDate, $existing, $steps, $summary, $closing, $remarks, $user, $shopCash): array {
+            [$reading, $changed] = DB::transaction(function () use ($request, $validated, $branchId, $businessDate, $existing, $steps, $summary, $closing, $remarks, $user, $shopCash, $closedAt): array {
             $reading = $existing ? ZReading::query()->lockForUpdate()->findOrFail($existing->id) : new ZReading([
                 'branch_id' => $branchId,
                 'business_date' => $businessDate,
@@ -242,6 +246,7 @@ class ZReadingController extends Controller
                 'payment_breakdown' => $summary['payment_breakdown'],
                 'expense_breakdown' => $summary['expense_breakdown'],
                 'machine_counters' => $steps['machines'],
+                'machines_checked' => $request->boolean('machines_checked'),
                 'expected_cash_amount' => $summary['expected_cash_amount'],
                 'cash_expense_amount' => $summary['cash_expense_amount'],
                 'opening_float' => $closing['opening_float'],
@@ -274,7 +279,7 @@ class ZReadingController extends Controller
                 'status' => $steps['status'],
                 // An admin edit keeps who closed the day; the edit itself is in the activity log.
                 'closed_by' => $existing ? $reading->closed_by : $user->id,
-                'closed_at' => $existing ? $reading->closed_at : now(),
+                'closed_at' => $existing ? $reading->closed_at : $closedAt,
                 'float_for_tomorrow' => $steps['float_for_tomorrow'],
                 'deposit_bag_amount' => $steps['deposit_bag_amount'],
                 'cash_opening_id' => $shopCash['opening']?->id ?? $reading->cash_opening_id,
@@ -415,6 +420,14 @@ class ZReadingController extends Controller
             ->orderBy('id')
             ->get();
 
+        // Machines keep running after closing. A cycle started after a day's Z-Reading was
+        // closed belongs to the next one, so every cycle is in exactly one Z-Reading.
+        $closedOnItsDay = fn (?ZReading $reading) => $reading?->closed_at?->toDateString() === $reading?->business_date->toDateString() ? $reading?->closed_at : null;
+        $readings = ZReading::query()->where('branch_id', $branchId);
+        $previous = (clone $readings)->whereDate('business_date', '<', $businessDate)->latest('business_date')->latest('id')->first();
+        $closedAt = $closedOnItsDay((clone $readings)->whereDate('business_date', $businessDate)->first());
+        $previousClosedAt = $closedOnItsDay($previous);
+
         $machineCycles = DB::table('cycle_records')
             ->join('job_orders', 'job_orders.id', '=', 'cycle_records.job_order_id')
             ->whereNull('job_orders.deleted_at')
@@ -423,7 +436,13 @@ class ZReadingController extends Controller
             // Cycles a Z-Reading added for "not clicked in POS" are already counted as its reasons.
             ->where(fn ($query) => $query->whereNull('cycle_records.notes')->orWhere('cycle_records.notes', 'not like', self::AUTO_CYCLE_NOTE.'%'))
             ->whereRaw('COALESCE(job_orders.processing_branch_id, job_orders.branch_id) = ?', [$branchId])
-            ->whereDate('cycle_records.started_at', $businessDate)
+            ->where(fn ($query) => $query
+                ->where(fn ($today) => $today
+                    ->whereDate('cycle_records.started_at', $businessDate)
+                    ->when($closedAt, fn ($today) => $today->where('cycle_records.started_at', '<=', $closedAt)))
+                ->when($previousClosedAt, fn ($query) => $query->orWhere(fn ($late) => $late
+                    ->whereDate('cycle_records.started_at', $previous->business_date->toDateString())
+                    ->where('cycle_records.started_at', '>', $previousClosedAt))))
             ->groupBy('cycle_records.machine_number', 'cycle_records.cycle_type')
             ->orderBy('cycle_records.machine_number')
             ->get([
@@ -717,7 +736,8 @@ class ZReadingController extends Controller
             foreach (['wash', 'dry'] as $type) {
                 $in = (array) data_get($input, "machine_counters.{$machine}.{$type}", []);
                 $system = (int) data_get($closing['system_cycles'], "{$machine}.{$type}", 0);
-                $count = is_numeric($in['count'] ?? null) ? (int) $in['count'] : $system;
+                // Not typed over: follow the job orders as they are now, not as they were when the page opened.
+                $count = ! filter_var($in['auto'] ?? false, FILTER_VALIDATE_BOOLEAN) && is_numeric($in['count'] ?? null) ? (int) $in['count'] : $system;
                 $row = $this->machineRow($count, $system, (array) ($in['non_job_cycles'] ?? []), $in['notes'] ?? null, $in['jo_ref'] ?? null, $in['fault'] ?? null);
 
                 if ($row['reconciliation_status'] === 'explained' && $row['non_job_cycles']['not_recorded'] > 0) {
@@ -878,7 +898,7 @@ class ZReadingController extends Controller
             foreach ($this->machineNumbers($branch, $closing) as $machine) {
                 $source = is_array($old) ? (array) data_get($old, "{$machine}.{$type}", []) : (array) data_get($reading?->machine_counters, "{$machine}.{$type}", []);
                 // Typed (old input) or saved count; otherwise the job-order cycles.
-                $count = $source['count'] ?? $source['total'] ?? null;
+                $count = filter_var($source['auto'] ?? false, FILTER_VALIDATE_BOOLEAN) ? null : ($source['count'] ?? $source['total'] ?? null);
                 $class = MachineClass::forMachine($branch, $machine);
                 $system = (int) data_get($closing['system_cycles'], "{$machine}.{$type}", 0);
 
@@ -888,6 +908,7 @@ class ZReadingController extends Controller
                     'label' => ucfirst($type)." {$machine}",
                     'model' => MachineClass::label($class).' '.MachineClass::definitions()[$class]['rated_kg'].' kg',
                     'count' => is_numeric($count) ? (int) $count : $system,
+                    'auto' => ! is_numeric($count) || (int) $count === $system,
                     'system' => $system,
                     'notes' => $source['notes'] ?? '',
                     'jo_ref' => $source['jo_ref'] ?? '',

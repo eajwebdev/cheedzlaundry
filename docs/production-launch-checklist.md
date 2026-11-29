@@ -10,6 +10,7 @@
 - Set `SESSION_ENCRYPT=true`, `SESSION_SECURE_COOKIE=true`, and `SESSION_SAME_SITE=lax` after HTTPS is active.
 - Replace the MySQL root account with a dedicated application database user and a strong password.
 - Configure a real mail transport if email delivery is required.
+- Set `BILLING_LOCK_GRACE_DAYS=4` and run `php artisan db:seed --class=SubscriptionBillingSeeder --force` before branch staff log in. It sets the price (₱4,499), a free trial until December 16, 2026, and the first bill due December 17. It never changes a price, trial or bill already there.
 - Configure the UniSMS API secret key and optional approved sender ID in System Settings.
 
 ## Deploy
