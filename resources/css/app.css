@@ -1,0 +1,1230 @@
+@import "tailwindcss";
+
+/*
+ * Laravel's pagination links live in vendor/, which Tailwind does not scan
+ * (it skips git-ignored folders). Without this their sm:flex never existed,
+ * so page links were invisible on every screen 640px and wider.
+ */
+@source "../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php";
+
+/*
+ * MapLibre's stylesheet, pulled into the base layer on purpose. Tailwind v4
+ * puts its utilities in a cascade layer, and unlayered CSS beats a layered
+ * rule whatever the source order -- so imported plain, MapLibre's
+ * `.maplibregl-map { position: relative }` silently overrode `absolute` on a
+ * map container and collapsed it to zero height. In `base` it sits below the
+ * utilities, where a class on the element wins as expected.
+ */
+@import "maplibre-gl/dist/maplibre-gl.css" layer(base);
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * Screen-size tiers for fixed-height screens like the POS, which has no page
+ * scroll to fill: `tall` screens get roomier rows, `roomy` (big desktop) ones
+ * also get larger tiles and type, so the content uses the space it is given.
+ */
+@custom-variant tall (@media (min-height: 860px) and (orientation: landscape));
+@custom-variant roomy (@media (min-width: 1600px) and (min-height: 860px));
+
+/*
+ * Cheedz Laundry Shop palette - from the brand kit (website/brand.css).
+ *   #073C68  navy   (wordmark, headings)
+ *   #0875B8  blue   (the shirt and ring; dominant logo colour)
+ *   #16A9E4  cyan   (the water wave)
+ *   #7CD4FF  sky    (bubbles, highlights on dark)
+ *   #E6F6FF  light  (the field inside the ring)
+ *
+ * Some token names (cream, sand, cc-brown, cc-tan) are kept from the
+ * previous brand so existing views keep working; their values are Cheedz blues.
+ * Type: Montserrat for headings, Poppins for body and UI text.
+ */
+@theme {
+    --font-sans: "Poppins", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --font-serif: "Montserrat", ui-sans-serif, system-ui, sans-serif;
+    --color-primary: #0875B8;
+    --color-primary-deep: #073C68;
+    --color-primary-soft: #7CD4FF;
+    --color-accent: #16A9E4;
+    --color-accent-deep: #0E8BC6;
+    --color-cream: #F5FBFF;
+    --color-sand: #E6F6FF;
+    --color-sky-brand: #7CD4FF;
+    --color-smoke: #F4F9FD;
+    --color-dark: #0B2540;
+    --color-muted: #5B7088;
+    --color-border: #D6E6F2;
+}
+
+/*
+ * Tailwind's own colour families, redrawn from the Cheedz palette so every
+ * screen (Dashboard through Settings) follows the brand without touching
+ * each view:
+ *   gray/slate/zinc/neutral/stone  a navy-tinted neutral (text, borders, dark mode)
+ *   blue                           brand blue, #0875B8 at 600
+ *   sky/cyan/teal                  brand cyan, #16A9E4 at 500
+ *   indigo/violet/purple/fuchsia   brand navy, #073C68 near 900
+ * Red/rose (errors), amber/yellow/orange (warnings) and green/emerald
+ * (success, paid) keep their meaning and are left as Tailwind ships them.
+ */
+@theme {
+    --color-gray-50: #F5F9FC;
+    --color-gray-100: #EAF1F7;
+    --color-gray-200: #D6E3EE;
+    --color-gray-300: #B7CADB;
+    --color-gray-400: #8CA3BA;
+    --color-gray-500: #5E7790;
+    --color-gray-600: #4A6178;
+    --color-gray-700: #374B60;
+    --color-gray-800: #1E3247;
+    --color-gray-900: #102335;
+    --color-gray-950: #071726;
+
+    --color-slate-50: var(--color-gray-50);
+    --color-slate-100: var(--color-gray-100);
+    --color-slate-200: var(--color-gray-200);
+    --color-slate-300: var(--color-gray-300);
+    --color-slate-400: var(--color-gray-400);
+    --color-slate-500: var(--color-gray-500);
+    --color-slate-600: var(--color-gray-600);
+    --color-slate-700: var(--color-gray-700);
+    --color-slate-800: var(--color-gray-800);
+    --color-slate-900: var(--color-gray-900);
+    --color-slate-950: var(--color-gray-950);
+    --color-zinc-50: var(--color-gray-50);
+    --color-zinc-100: var(--color-gray-100);
+    --color-zinc-200: var(--color-gray-200);
+    --color-zinc-300: var(--color-gray-300);
+    --color-zinc-400: var(--color-gray-400);
+    --color-zinc-500: var(--color-gray-500);
+    --color-zinc-600: var(--color-gray-600);
+    --color-zinc-700: var(--color-gray-700);
+    --color-zinc-800: var(--color-gray-800);
+    --color-zinc-900: var(--color-gray-900);
+    --color-zinc-950: var(--color-gray-950);
+    --color-neutral-50: var(--color-gray-50);
+    --color-neutral-100: var(--color-gray-100);
+    --color-neutral-200: var(--color-gray-200);
+    --color-neutral-300: var(--color-gray-300);
+    --color-neutral-400: var(--color-gray-400);
+    --color-neutral-500: var(--color-gray-500);
+    --color-neutral-600: var(--color-gray-600);
+    --color-neutral-700: var(--color-gray-700);
+    --color-neutral-800: var(--color-gray-800);
+    --color-neutral-900: var(--color-gray-900);
+    --color-neutral-950: var(--color-gray-950);
+    --color-stone-50: var(--color-gray-50);
+    --color-stone-100: var(--color-gray-100);
+    --color-stone-200: var(--color-gray-200);
+    --color-stone-300: var(--color-gray-300);
+    --color-stone-400: var(--color-gray-400);
+    --color-stone-500: var(--color-gray-500);
+    --color-stone-600: var(--color-gray-600);
+    --color-stone-700: var(--color-gray-700);
+    --color-stone-800: var(--color-gray-800);
+    --color-stone-900: var(--color-gray-900);
+    --color-stone-950: var(--color-gray-950);
+
+    --color-blue-50: #EEF7FD;
+    --color-blue-100: #D9EEFB;
+    --color-blue-200: #B3DDF6;
+    --color-blue-300: #7FC4EE;
+    --color-blue-400: #3FA2E0;
+    --color-blue-500: #1789CC;
+    --color-blue-600: #0875B8;
+    --color-blue-700: #07619A;
+    --color-blue-800: #074C7E;
+    --color-blue-900: #073C68;
+    --color-blue-950: #052845;
+
+    --color-sky-50: #EDFAFF;
+    --color-sky-100: #E6F6FF;
+    --color-sky-200: #B8E9FA;
+    --color-sky-300: #7CD4FF;
+    --color-sky-400: #3FBDF0;
+    --color-sky-500: #16A9E4;
+    --color-sky-600: #0E8BC6;
+    --color-sky-700: #0B6FA0;
+    --color-sky-800: #0C5B82;
+    --color-sky-900: #0E4C6B;
+    --color-sky-950: #0A3147;
+    --color-cyan-50: var(--color-sky-50);
+    --color-cyan-100: var(--color-sky-100);
+    --color-cyan-200: var(--color-sky-200);
+    --color-cyan-300: var(--color-sky-300);
+    --color-cyan-400: var(--color-sky-400);
+    --color-cyan-500: var(--color-sky-500);
+    --color-cyan-600: var(--color-sky-600);
+    --color-cyan-700: var(--color-sky-700);
+    --color-cyan-800: var(--color-sky-800);
+    --color-cyan-900: var(--color-sky-900);
+    --color-cyan-950: var(--color-sky-950);
+    --color-teal-50: var(--color-sky-50);
+    --color-teal-100: var(--color-sky-100);
+    --color-teal-200: var(--color-sky-200);
+    --color-teal-300: var(--color-sky-300);
+    --color-teal-400: var(--color-sky-400);
+    --color-teal-500: var(--color-sky-500);
+    --color-teal-600: var(--color-sky-600);
+    --color-teal-700: var(--color-sky-700);
+    --color-teal-800: var(--color-sky-800);
+    --color-teal-900: var(--color-sky-900);
+    --color-teal-950: var(--color-sky-950);
+
+    --color-indigo-50: #EEF4FA;
+    --color-indigo-100: #DCE8F4;
+    --color-indigo-200: #BCD2E8;
+    --color-indigo-300: #8FB2D4;
+    --color-indigo-400: #5D8BBA;
+    --color-indigo-500: #3A6C9F;
+    --color-indigo-600: #245584;
+    --color-indigo-700: #164673;
+    --color-indigo-800: #0B3A63;
+    --color-indigo-900: #082F52;
+    --color-indigo-950: #051E36;
+    --color-violet-50: var(--color-indigo-50);
+    --color-violet-100: var(--color-indigo-100);
+    --color-violet-200: var(--color-indigo-200);
+    --color-violet-300: var(--color-indigo-300);
+    --color-violet-400: var(--color-indigo-400);
+    --color-violet-500: var(--color-indigo-500);
+    --color-violet-600: var(--color-indigo-600);
+    --color-violet-700: var(--color-indigo-700);
+    --color-violet-800: var(--color-indigo-800);
+    --color-violet-900: var(--color-indigo-900);
+    --color-violet-950: var(--color-indigo-950);
+    --color-purple-50: var(--color-indigo-50);
+    --color-purple-100: var(--color-indigo-100);
+    --color-purple-200: var(--color-indigo-200);
+    --color-purple-300: var(--color-indigo-300);
+    --color-purple-400: var(--color-indigo-400);
+    --color-purple-500: var(--color-indigo-500);
+    --color-purple-600: var(--color-indigo-600);
+    --color-purple-700: var(--color-indigo-700);
+    --color-purple-800: var(--color-indigo-800);
+    --color-purple-900: var(--color-indigo-900);
+    --color-purple-950: var(--color-indigo-950);
+    --color-fuchsia-50: var(--color-indigo-50);
+    --color-fuchsia-100: var(--color-indigo-100);
+    --color-fuchsia-200: var(--color-indigo-200);
+    --color-fuchsia-300: var(--color-indigo-300);
+    --color-fuchsia-400: var(--color-indigo-400);
+    --color-fuchsia-500: var(--color-indigo-500);
+    --color-fuchsia-600: var(--color-indigo-600);
+    --color-fuchsia-700: var(--color-indigo-700);
+    --color-fuchsia-800: var(--color-indigo-800);
+    --color-fuchsia-900: var(--color-indigo-900);
+    --color-fuchsia-950: var(--color-indigo-950);
+}
+
+/*
+ * Customer site palette and type, taken from the Cheedz brand board.
+ * Defined as plain custom properties so the component classes further down can
+ * use them, and exposed inline to Tailwind for utilities like text-cc-deep.
+ */
+:root {
+    --cc-ground: #EAF6FD;
+    --cc-surface: #F8FCFF;
+    --cc-soft: #E6F6FF;
+    --cc-line: #CFE6F5;
+    --cc-brown: #0875B8;
+    --cc-brown-hover: #07538B;
+    --cc-deep: #073C68;
+    --cc-ink: #0B2540;
+    --cc-muted: #5B7088;
+    --cc-tan: #16A9E4;
+    --cc-font-body: "Poppins", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --cc-font-display: "Montserrat", ui-sans-serif, system-ui, sans-serif;
+    --cc-font-script: "Montserrat", ui-sans-serif, system-ui, sans-serif;
+}
+
+@theme inline {
+    --color-cc-ground: var(--cc-ground);
+    --color-cc-surface: var(--cc-surface);
+    --color-cc-soft: var(--cc-soft);
+    --color-cc-line: var(--cc-line);
+    --color-cc-brown: var(--cc-brown);
+    --color-cc-deep: var(--cc-deep);
+    --color-cc-ink: var(--cc-ink);
+    --color-cc-muted: var(--cc-muted);
+    --color-cc-tan: var(--cc-tan);
+    --font-display: var(--cc-font-display);
+    --font-script: var(--cc-font-script);
+}
+
+[x-cloak] {
+    display: none !important;
+}
+
+body {
+    font-family: var(--font-sans);
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+}
+
+.app-surface {
+    background: #f4f9fd;
+}
+
+.dark .app-surface {
+    background: #061320;
+}
+
+/* A newly arrived rider pickup stays highlighted for three seconds. */
+[data-rider-collect-id],
+[data-rider-collect-summary] {
+    transition: background-color 350ms ease, box-shadow 350ms ease;
+}
+
+[data-rider-collect-id].rider-new-run,
+[data-rider-collect-summary].rider-new-run {
+    background-color: #fff1c2;
+    box-shadow: 0 0 0 3px #f59e0b, 0 8px 22px rgb(245 158 11 / 20%);
+}
+
+.dark [data-rider-collect-id].rider-new-run,
+.dark [data-rider-collect-summary].rider-new-run {
+    background-color: #4a2d14;
+}
+
+input,
+select,
+textarea {
+    color-scheme: light;
+}
+
+.dark input,
+.dark select,
+.dark textarea {
+    color-scheme: dark;
+}
+
+::selection {
+    background: color-mix(in srgb, var(--color-primary) 22%, transparent);
+}
+
+* {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, #9db9d1 45%, transparent) transparent;
+}
+
+*::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+}
+
+*::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+    background: color-mix(in srgb, #9db9d1 38%, transparent);
+    border-radius: 999px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+    background: color-mix(in srgb, #5b7088 55%, transparent);
+}
+
+.dark * {
+    scrollbar-color: color-mix(in srgb, #5b7088 42%, transparent) transparent;
+}
+
+.dark *::-webkit-scrollbar-thumb {
+    background: color-mix(in srgb, #5b7088 38%, transparent);
+}
+
+.dark *::-webkit-scrollbar-thumb:hover {
+    background: color-mix(in srgb, #9db9d1 48%, transparent);
+}
+
+.glass-panel {
+    background: rgba(255, 255, 255, 0.84);
+    backdrop-filter: blur(18px);
+}
+
+.dark .glass-panel {
+    background: rgba(8, 28, 46, 0.78);
+}
+
+.app-sidebar {
+    background:
+        linear-gradient(180deg, color-mix(in srgb, var(--color-primary) 82%, #071c2e 18%) 0%, color-mix(in srgb, var(--color-primary) 48%, #071c2e 52%) 100%);
+    border-color: color-mix(in srgb, var(--color-primary) 38%, #071c2e 62%);
+    color: color-mix(in srgb, #ffffff 92%, var(--color-primary) 8%);
+}
+
+.dark .app-sidebar {
+    background:
+        linear-gradient(180deg, color-mix(in srgb, var(--color-primary) 58%, #071c2e 42%) 0%, color-mix(in srgb, var(--color-primary) 28%, #071c2e 72%) 100%);
+    border-color: color-mix(in srgb, var(--color-primary) 28%, #071c2e 72%);
+}
+
+.app-sidebar-header,
+.app-sidebar-branch {
+    border-color: color-mix(in srgb, var(--color-primary) 36%, rgba(255, 255, 255, 0.18));
+}
+
+.app-sidebar-logo {
+    background: color-mix(in srgb, var(--color-primary) 54%, #071c2e 46%);
+    border-color: color-mix(in srgb, var(--color-primary) 40%, rgba(255, 255, 255, 0.38));
+}
+
+.app-sidebar-subtle {
+    color: color-mix(in srgb, #ffffff 72%, var(--color-primary) 28%);
+}
+
+.app-sidebar-close {
+    color: color-mix(in srgb, #ffffff 84%, var(--color-primary) 16%);
+}
+
+.app-sidebar-close:hover,
+.app-sidebar-menu-link:hover {
+    background: color-mix(in srgb, var(--color-primary) 54%, #071c2e 46%);
+    color: #ffffff;
+}
+
+.app-sidebar-branch-card {
+    background: color-mix(in srgb, var(--color-primary) 46%, #071c2e 54%);
+    border-color: color-mix(in srgb, var(--color-primary) 36%, rgba(255, 255, 255, 0.2));
+    box-shadow: 0 8px 18px color-mix(in srgb, var(--color-primary) 16%, transparent);
+}
+
+.app-sidebar-section {
+    color: color-mix(in srgb, #ffffff 60%, var(--color-primary) 40%);
+}
+
+.app-sidebar-menu-link {
+    color: color-mix(in srgb, #ffffff 86%, var(--color-primary) 14%);
+}
+
+.app-sidebar-menu-link-active {
+    background: color-mix(in srgb, var(--color-primary) 74%, #ffffff 26%);
+    color: #ffffff;
+    box-shadow: 0 8px 18px color-mix(in srgb, var(--color-primary) 22%, transparent);
+}
+
+.laundry-login-wash {
+    background:
+        radial-gradient(circle at calc(18% + (var(--bubble-x) * 2%)) calc(18% + (var(--bubble-y) * 2%)), color-mix(in srgb, var(--color-primary) 22%, transparent), transparent 28%),
+        radial-gradient(circle at calc(82% - (var(--bubble-x) * 2%)) calc(16% - (var(--bubble-y) * 2%)), color-mix(in srgb, var(--color-primary) 16%, #16a9e4 14%, transparent), transparent 24%),
+        linear-gradient(135deg, color-mix(in srgb, var(--color-primary) 9%, #f5fbff), #eef7fd 46%, #f4f9fd 100%);
+}
+
+.dark .laundry-login-wash {
+    background:
+        radial-gradient(circle at calc(18% + (var(--bubble-x) * 2%)) calc(18% + (var(--bubble-y) * 2%)), color-mix(in srgb, var(--color-primary) 24%, transparent), transparent 28%),
+        radial-gradient(circle at calc(82% - (var(--bubble-x) * 2%)) calc(16% - (var(--bubble-y) * 2%)), color-mix(in srgb, var(--color-primary) 16%, #16a9e4 8%, transparent), transparent 24%),
+        linear-gradient(135deg, #071c2e 0%, color-mix(in srgb, var(--color-primary) 24%, #123049) 48%, #071c2e 100%);
+}
+
+.laundry-bubble {
+    --delay: 0s;
+    --parallax: 16px;
+    position: absolute;
+    border-radius: 9999px;
+    border: 1px solid color-mix(in srgb, var(--color-primary) 42%, rgba(255, 255, 255, 0.65));
+    background:
+        radial-gradient(circle at 30% 28%, rgba(255, 255, 255, 0.95) 0 12%, transparent 13%),
+        radial-gradient(circle at 62% 68%, rgba(255, 255, 255, 0.54), color-mix(in srgb, var(--color-primary) 14%, rgba(230, 246, 255, 0.24)) 58%, color-mix(in srgb, var(--color-primary) 12%, transparent));
+    box-shadow:
+        inset 0 0 18px rgba(255, 255, 255, 0.54),
+        0 18px 40px color-mix(in srgb, var(--color-primary) 16%, transparent);
+    opacity: 0.82;
+    animation: laundry-bubble-float 7s ease-in-out infinite;
+    animation-delay: var(--delay);
+    transform: translate3d(calc(var(--bubble-x) * var(--parallax)), calc(var(--bubble-y) * var(--parallax)), 0);
+    transition: transform 180ms ease-out;
+}
+
+.laundry-wave {
+    position: absolute;
+    left: -10%;
+    right: -10%;
+    height: 18rem;
+    border-radius: 45% 55% 0 0;
+    filter: blur(0.2px);
+}
+
+.laundry-wave-one {
+    bottom: -7rem;
+    background: linear-gradient(90deg, color-mix(in srgb, var(--color-primary) 25%, transparent), rgba(22, 169, 228, 0.20), color-mix(in srgb, var(--color-primary) 22%, transparent));
+    animation: laundry-wave-drift 12s ease-in-out infinite alternate;
+}
+
+.laundry-wave-two {
+    bottom: -10rem;
+    background: linear-gradient(90deg, color-mix(in srgb, var(--color-primary) 20%, #16a9e4 8%, transparent), rgba(124, 212, 255, 0.20), rgba(14, 139, 198, 0.20));
+    animation: laundry-wave-drift 15s ease-in-out infinite alternate-reverse;
+}
+
+.laundry-wave-three {
+    bottom: -13rem;
+    height: 20rem;
+    background: linear-gradient(90deg, rgba(255, 255, 255, 0.24), color-mix(in srgb, var(--color-primary) 18%, transparent), rgba(255, 255, 255, 0.16));
+    animation: laundry-wave-drift 18s ease-in-out infinite alternate;
+}
+
+.dark .laundry-bubble {
+    border-color: color-mix(in srgb, var(--color-primary) 45%, rgba(255, 255, 255, 0.18));
+    background:
+        radial-gradient(circle at 30% 28%, rgba(245, 251, 255, 0.78) 0 12%, transparent 13%),
+        radial-gradient(circle at 62% 68%, rgba(230, 246, 255, 0.25), color-mix(in srgb, var(--color-primary) 18%, transparent) 58%, rgba(7, 60, 104, 0.14));
+    opacity: 0.72;
+}
+
+@keyframes laundry-bubble-float {
+    0%, 100% {
+        margin-top: 0;
+        scale: 1;
+    }
+    50% {
+        margin-top: -18px;
+        scale: 1.04;
+    }
+}
+
+@keyframes laundry-wave-drift {
+    from {
+        transform: translateX(-2%) skewY(-1deg);
+    }
+    to {
+        transform: translateX(2%) skewY(1deg);
+    }
+}
+
+.machine-status-card {
+    transition: transform 220ms ease, box-shadow 220ms ease, border-color 220ms ease;
+}
+
+/* Touch screens have no real hover, so a tap would leave the card stuck in the
+   lifted state. Only give the lift to devices with an actual pointer. */
+@media (hover: hover) and (pointer: fine) {
+    .machine-status-card:hover {
+        transform: translateY(-4px) rotateX(1deg);
+        box-shadow: 0 16px 30px rgba(11, 37, 64, 0.14);
+    }
+}
+
+.machine-status-image {
+    will-change: transform, filter;
+}
+
+.machine-status-image-ready {
+    animation: machine-ready-float 3.4s ease-in-out infinite;
+}
+
+.machine-status-image-running {
+    animation: machine-running 850ms ease-in-out infinite;
+}
+
+.machine-status-dot-running {
+    animation: machine-status-pulse 1.25s ease-out infinite;
+}
+
+.machine-status-grid {
+    --machine-card-min: 48px;
+}
+@media (min-width: 640px) {
+    .machine-status-grid {
+        --machine-card-min: 56px;
+    }
+}
+@media (min-width: 1024px) {
+    .machine-status-grid {
+        --machine-card-min: 68px;
+    }
+}
+@media (min-width: 1280px) {
+    .machine-status-grid {
+        --machine-card-min: 82px;
+    }
+}
+@media (min-width: 1536px) {
+    .machine-status-grid {
+        --machine-card-min: 104px;
+    }
+}
+
+@keyframes machine-ready-float {
+    0%, 100% {
+        transform: translateY(0) scale(1);
+        filter: drop-shadow(0 5px 8px rgba(22, 169, 228, 0.16));
+    }
+    50% {
+        transform: translateY(-4px) scale(1.015);
+        filter: drop-shadow(0 9px 12px rgba(22, 169, 228, 0.30));
+    }
+}
+
+@keyframes machine-running {
+    0%, 100% {
+        transform: translateX(0) rotate(0deg);
+        filter: drop-shadow(0 5px 8px rgba(239, 68, 68, 0.12));
+    }
+    25% {
+        transform: translateX(-1px) rotate(-0.35deg);
+    }
+    75% {
+        transform: translateX(1px) rotate(0.35deg);
+        filter: drop-shadow(0 8px 12px rgba(239, 68, 68, 0.22));
+    }
+}
+
+@keyframes machine-status-pulse {
+    0% {
+        box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.45);
+    }
+    70%, 100% {
+        box-shadow: 0 0 0 7px rgba(239, 68, 68, 0);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .machine-status-card,
+    .machine-status-image,
+    .machine-status-dot-running {
+        animation: none !important;
+        transition: none !important;
+        transform: none !important;
+    }
+}
+
+.flatpickr-calendar {
+    border: 1px solid #d6e6f2;
+    border-radius: 0.5rem;
+    box-shadow: 0 18px 45px rgba(11, 37, 64, 0.14);
+    font-family: var(--font-sans);
+}
+
+.flatpickr-day.selected,
+.flatpickr-day.startRange,
+.flatpickr-day.endRange,
+.flatpickr-day.selected:hover,
+.flatpickr-day.startRange:hover,
+.flatpickr-day.endRange:hover {
+    background: var(--color-primary);
+    border-color: var(--color-primary);
+}
+
+.flatpickr-day.inRange {
+    background: color-mix(in srgb, var(--color-primary) 14%, transparent);
+    border-color: transparent;
+    box-shadow: -5px 0 0 color-mix(in srgb, var(--color-primary) 14%, transparent), 5px 0 0 color-mix(in srgb, var(--color-primary) 14%, transparent);
+}
+
+.dark .flatpickr-calendar,
+.dark .flatpickr-months .flatpickr-month,
+.dark .flatpickr-weekdays,
+.dark .flatpickr-weekday,
+.dark .flatpickr-current-month .flatpickr-monthDropdown-months,
+.dark .flatpickr-current-month input.cur-year {
+    background: #030712;
+    color: #f4f9fd;
+}
+
+.dark .flatpickr-calendar {
+    border-color: #17344f;
+    box-shadow: 0 18px 45px rgba(0, 0, 0, 0.38);
+}
+
+.dark .flatpickr-day {
+    color: #dceaf5;
+}
+
+.dark .flatpickr-day:hover,
+.dark .flatpickr-day:focus {
+    background: #0d2438;
+    border-color: #1f4160;
+}
+
+.dark .flatpickr-day.prevMonthDay,
+.dark .flatpickr-day.nextMonthDay {
+    color: #5b7088;
+}
+
+/* ── Maps ────────────────────────────────────────────────────────────────── */
+
+/* Shared marker for pins, riders and destinations so they read as one family. */
+.map-dot-marker {
+    width: 1.125rem;
+    height: 1.125rem;
+    border-radius: 9999px;
+    background: var(--dot-color, #0875b8);
+    border: 3px solid #fff;
+    box-shadow: 0 2px 6px rgba(11, 37, 64, 0.35);
+    cursor: grab;
+    display: grid;
+    place-items: center;
+}
+
+.map-dot-marker:active {
+    cursor: grabbing;
+}
+
+.map-dot-marker__icon {
+    display: grid;
+    place-items: center;
+    color: #fff;
+    font-size: 0.625rem;
+    line-height: 1;
+}
+
+/* A rider in motion pulses so the eye finds them among static pins. */
+.map-dot-marker--pulse::after {
+    content: '';
+    position: absolute;
+    inset: -0.35rem;
+    border-radius: 9999px;
+    border: 2px solid var(--dot-color, #0875b8);
+    animation: map-marker-pulse 1.8s ease-out infinite;
+}
+
+.map-dot-marker--pulse {
+    position: relative;
+}
+
+@keyframes map-marker-pulse {
+    0% { transform: scale(0.65); opacity: 0.9; }
+    100% { transform: scale(1.5); opacity: 0; }
+}
+
+/* The rider: the delivery van, facing the way it drives. Size is set
+   per direction from JS; the picture already carries its own shading. */
+.map-rider-van {
+    filter: drop-shadow(0 3px 3px rgba(11, 37, 64, 0.28));
+}
+
+/* The van renders were painted in the previous brand's cream and brown. A half
+   turn of hue lands that livery on the Cheedz blues until new art is drawn. */
+.map-rider-van img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    filter: hue-rotate(180deg) saturate(1.25);
+    user-select: none;
+    -webkit-user-drag: none;
+}
+
+/* MapLibre ships light-only chrome; tone it down in dark mode. */
+.dark .maplibregl-ctrl-group {
+    background: #071c2e;
+}
+
+.dark .maplibregl-ctrl-group button + button {
+    border-top-color: rgba(255, 255, 255, 0.12);
+}
+
+.dark .maplibregl-ctrl-group button .maplibregl-ctrl-icon {
+    filter: invert(1);
+}
+
+.dark .maplibregl-ctrl-attrib {
+    background: rgba(7, 28, 46, 0.8);
+}
+
+.dark .maplibregl-ctrl-attrib a {
+    color: #a9d8f5;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .map-dot-marker--pulse::after {
+        animation: none;
+    }
+}
+
+/* ── Customer site ───────────────────────────────────────────────────────────
+ * Everything a customer sees (landing, booking, tracking, account) is built from
+ * the pieces below, following the Cheedz brand board. Phone first:
+ * inputs stay at 16px so iOS never zooms on focus, and tap targets are 44px+.
+ */
+
+/* Unlayered on purpose: it has to beat the global body font above. */
+.cc-body {
+    background-color: var(--cc-ground);
+    color: var(--cc-ink);
+    font-family: var(--cc-font-body);
+}
+
+/* The brand artwork. The fixed layer shows only its bottom (the navy, cyan and
+   sky water waves) fading up into the page. */
+.cc-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background-color: var(--cc-ground);
+}
+
+.cc-backdrop::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-position: center bottom;
+    background-repeat: no-repeat;
+    background-size: cover;
+    -webkit-mask-image: linear-gradient(to top, #000 0%, #000 18%, transparent 55%);
+    mask-image: linear-gradient(to top, #000 0%, #000 18%, transparent 55%);
+    opacity: 0.8;
+}
+
+/* On wide screens the art scales up far past the content, so it sits further
+   back or the waves crowd whatever text lies over them. */
+@media (min-width: 768px) {
+    .cc-backdrop::after {
+        -webkit-mask-image: linear-gradient(to top, #000 0%, transparent 42%);
+        mask-image: linear-gradient(to top, #000 0%, transparent 42%);
+        opacity: 0.6;
+    }
+}
+
+.cc-hero {
+    background-color: var(--cc-ground);
+    background-position: center top;
+    background-repeat: no-repeat;
+    background-size: cover;
+}
+
+.cc-backdrop::after,
+.cc-hero {
+    background-image: var(--cc-bg-jpg);
+}
+
+/* The banner art is passed in as --cc-about-img so a page can supply its own
+   photo; it falls back to the shared site background when none is set. */
+.cc-about-banner {
+    background-color: var(--cc-deep);
+    background-image: linear-gradient(180deg, rgba(7, 60, 104, 0.3), rgba(7, 60, 104, 0.78)),
+        var(--cc-about-img, var(--cc-bg-jpg));
+    background-position: center 80%;
+    background-repeat: no-repeat;
+    background-size: cover;
+}
+
+/* WebP where the browser can choose it. Kept behind @supports because a custom
+   property that fails to resolve blanks the image instead of falling back to
+   the JPEG declared above. */
+@supports (background-image: image-set(url("data:,x") type("image/webp"))) {
+    .cc-backdrop::after,
+    .cc-hero {
+        background-image: var(--cc-bg-set);
+    }
+
+    .cc-about-banner {
+        background-image: linear-gradient(180deg, rgba(7, 60, 104, 0.3), rgba(7, 60, 104, 0.78)),
+            var(--cc-about-img, var(--cc-bg-set));
+    }
+}
+
+/* Past phone width the art is far wider than it is tall, so it is anchored to
+   its waves, and a light wash keeps the centred copy readable. */
+@media (min-width: 768px) {
+    .cc-hero {
+        background-position: center bottom;
+    }
+
+    .cc-hero::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        background: radial-gradient(ellipse 62% 58% at 50% 42%, rgba(234, 246, 253, 0.94) 0%, rgba(234, 246, 253, 0.78) 45%, rgba(234, 246, 253, 0) 100%);
+    }
+}
+
+.cc-header {
+    border-bottom: 1px solid transparent;
+    transition: background-color 250ms ease, border-color 250ms ease, box-shadow 250ms ease;
+}
+
+.cc-header-solid {
+    background-color: rgba(234, 246, 253, 0.96);
+    border-bottom-color: rgba(207, 230, 245, 0.85);
+    box-shadow: 0 8px 24px -22px rgba(7, 60, 104, 0.7);
+}
+
+@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+    .cc-header-solid {
+        background-color: rgba(234, 246, 253, 0.84);
+        -webkit-backdrop-filter: blur(14px);
+        backdrop-filter: blur(14px);
+    }
+}
+
+.cc-footer-glow {
+    background: radial-gradient(closest-side, rgba(234, 246, 253, 0.96), rgba(234, 246, 253, 0.78) 65%, rgba(234, 246, 253, 0));
+}
+
+/* Layered, so a Tailwind utility on the same element (w-12, pl-11...) wins. */
+@layer components {
+    .cc-title {
+        color: var(--cc-deep);
+        font-family: var(--cc-font-display);
+        font-size: 1.85rem;
+        font-weight: 700;
+        line-height: 1.12;
+    }
+
+    @media (min-width: 640px) {
+        .cc-title {
+            font-size: 2.35rem;
+        }
+    }
+
+    .cc-subtitle {
+        color: var(--cc-muted);
+        font-size: 0.9375rem;
+        line-height: 1.55;
+    }
+
+    .cc-label {
+        display: block;
+        color: var(--cc-deep);
+        font-size: 0.875rem;
+        font-weight: 700;
+    }
+
+    .cc-help {
+        color: var(--cc-muted);
+        font-size: 0.75rem;
+        line-height: 1.5;
+    }
+
+    .cc-error {
+        margin-top: 0.375rem;
+        color: #b42318;
+        font-size: 0.75rem;
+        font-weight: 600;
+    }
+
+    .cc-icon-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 2.75rem;
+        height: 2.75rem;
+        border-radius: 9999px;
+        color: var(--cc-deep);
+        transition: background-color 150ms ease;
+        -webkit-tap-highlight-color: transparent;
+    }
+
+    .cc-icon-btn:hover {
+        background-color: rgba(8, 117, 184, 0.1);
+    }
+
+    .cc-nav-link {
+        border-radius: 9999px;
+        color: rgba(11, 37, 64, 0.8);
+        font-size: 0.875rem;
+        font-weight: 700;
+        padding: 0.5rem 0.9rem;
+        transition: background-color 150ms ease, color 150ms ease;
+    }
+
+    .cc-nav-link:hover {
+        background-color: rgba(8, 117, 184, 0.09);
+        color: var(--cc-brown);
+    }
+
+    .cc-btn,
+    .cc-btn-outline {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.5rem;
+        min-height: 3rem;
+        padding: 0.625rem 1.5rem;
+        border-radius: 9999px;
+        font-size: 0.9375rem;
+        font-weight: 700;
+        line-height: 1.2;
+        text-align: center;
+        touch-action: manipulation;
+        -webkit-tap-highlight-color: transparent;
+        transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease, transform 120ms ease;
+    }
+
+    .cc-btn {
+        background-color: var(--cc-brown);
+        box-shadow: 0 12px 24px -14px rgba(7, 60, 104, 0.75);
+        color: #fff;
+    }
+
+    .cc-btn:hover {
+        background-color: var(--cc-brown-hover);
+    }
+
+    .cc-btn-outline {
+        background-color: rgba(248, 252, 255, 0.72);
+        border: 1.5px solid var(--cc-brown);
+        color: var(--cc-deep);
+    }
+
+    .cc-btn-outline:hover {
+        background-color: var(--cc-surface);
+        border-color: var(--cc-brown-hover);
+    }
+
+    .cc-btn:active,
+    .cc-btn-outline:active {
+        transform: scale(0.98);
+    }
+
+    .cc-btn-sm {
+        min-height: 2.5rem;
+        padding: 0.5rem 1.1rem;
+        font-size: 0.875rem;
+    }
+
+    .cc-btn:focus-visible,
+    .cc-btn-outline:focus-visible,
+    .cc-chip:focus-visible,
+    .cc-icon-btn:focus-visible {
+        outline: 3px solid rgba(8, 117, 184, 0.35);
+        outline-offset: 2px;
+    }
+
+    .cc-input {
+        display: block;
+        width: 100%;
+        min-height: 3rem;
+        padding: 0.7rem 1rem;
+        border: 1px solid var(--cc-line);
+        border-radius: 0.75rem;
+        background-color: #fbfeff;
+        color: var(--cc-ink);
+        /* 16px: anything smaller makes iOS Safari zoom the page on focus. */
+        font-size: 1rem;
+        line-height: 1.4;
+        -webkit-appearance: none;
+        appearance: none;
+        transition: border-color 150ms ease, box-shadow 150ms ease;
+    }
+
+    .cc-input::placeholder {
+        color: #94a9bd;
+    }
+
+    .cc-input:focus {
+        border-color: var(--cc-brown);
+        box-shadow: 0 0 0 3px rgba(8, 117, 184, 0.18);
+        outline: none;
+    }
+
+    /* A field that failed validation, server- or client-side, says so in colour
+       as well as in words. */
+    .cc-input-invalid,
+    .cc-input-invalid:focus {
+        border-color: #b42318;
+        box-shadow: 0 0 0 3px rgba(180, 35, 24, 0.16);
+    }
+
+    textarea.cc-input {
+        min-height: 5.5rem;
+        resize: vertical;
+    }
+
+    select.cc-input {
+        padding-right: 2.75rem;
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2382573A' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+        background-position: right 1rem center;
+        background-repeat: no-repeat;
+        background-size: 1rem;
+    }
+
+    /* Small phones: tighter type and controls so a form fits the screen.
+       Typed text stays at 16px, because iOS zooms into any smaller field. */
+    @media (max-width: 419px) {
+        .cc-title {
+            font-size: 1.5rem;
+        }
+
+        .cc-subtitle {
+            font-size: 0.8125rem;
+            line-height: 1.5;
+        }
+
+        .cc-label {
+            font-size: 0.8125rem;
+        }
+
+        .cc-help,
+        .cc-error {
+            font-size: 0.6875rem;
+        }
+
+        .cc-input {
+            min-height: 2.75rem;
+            padding: 0.55rem 0.85rem;
+            border-radius: 0.75rem;
+        }
+
+        .cc-input::placeholder {
+            font-size: 0.875rem;
+        }
+
+        textarea.cc-input {
+            min-height: 4.25rem;
+        }
+
+        select.cc-input {
+            padding-right: 2.25rem;
+            background-position: right 0.75rem center;
+        }
+
+        .cc-btn,
+        .cc-btn-outline {
+            min-height: 2.75rem;
+            padding: 0.5rem 1.15rem;
+            font-size: 0.875rem;
+        }
+    }
+
+    /* iOS collapses an empty date field and centres its value. */
+    input[type="date"].cc-input::-webkit-date-and-time-value {
+        text-align: left;
+    }
+
+    .cc-checkbox {
+        width: 1.25rem;
+        height: 1.25rem;
+        flex-shrink: 0;
+        accent-color: var(--cc-brown);
+    }
+
+    .cc-card {
+        background-color: rgba(248, 252, 255, 0.95);
+        border: 1px solid var(--cc-line);
+        border-radius: 1.25rem;
+        box-shadow: 0 20px 44px -32px rgba(7, 60, 104, 0.55);
+    }
+
+    .cc-soft {
+        background-color: var(--cc-soft);
+        border-radius: 1rem;
+    }
+
+    .cc-pill {
+        display: inline-flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 0.1rem;
+        padding: 0.6rem 1.75rem;
+        border: 1px solid rgba(169, 216, 245, 0.65);
+        border-radius: 9999px;
+        background-color: rgba(230, 246, 255, 0.84);
+        color: var(--cc-deep);
+    }
+
+    .cc-icon-tile {
+        display: flex;
+        flex-shrink: 0;
+        align-items: center;
+        justify-content: center;
+        border-radius: 9999px;
+        background: linear-gradient(145deg, #eaf6fd, #cdebfa);
+        color: var(--cc-brown);
+    }
+
+    .cc-chip {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 2.75rem;
+        padding: 0 1.05rem;
+        border: 1px solid var(--cc-line);
+        border-radius: 9999px;
+        background-color: #fbfeff;
+        color: var(--cc-ink);
+        font-size: 0.875rem;
+        font-weight: 700;
+        touch-action: manipulation;
+        -webkit-tap-highlight-color: transparent;
+        transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+    }
+
+    .cc-chip:hover {
+        border-color: var(--cc-tan);
+    }
+
+    .cc-chip-active,
+    .cc-chip-active:hover {
+        background-color: var(--cc-tan);
+        border-color: var(--cc-tan);
+        box-shadow: 0 8px 18px -12px rgba(7, 60, 104, 0.7);
+        color: #fff;
+    }
+
+    .cc-option {
+        display: flex;
+        align-items: flex-start;
+        gap: 0.75rem;
+        padding: 0.875rem 1rem;
+        border: 1px solid var(--cc-line);
+        border-radius: 1rem;
+        background-color: #fbfeff;
+        cursor: pointer;
+        -webkit-tap-highlight-color: transparent;
+        transition: background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
+    }
+
+    .cc-option:hover {
+        border-color: var(--cc-tan);
+    }
+
+    .cc-option-active,
+    .cc-option-active:hover {
+        background-color: #e6f6ff;
+        border-color: var(--cc-brown);
+        box-shadow: inset 0 0 0 1px var(--cc-brown);
+    }
+
+    .cc-check {
+        display: flex;
+        flex-shrink: 0;
+        align-items: center;
+        justify-content: center;
+        width: 1.375rem;
+        height: 1.375rem;
+        margin-top: 0.05rem;
+        border: 1.5px solid #a9c9e0;
+        border-radius: 0.4rem;
+        background-color: #fff;
+        color: #fff;
+        transition: background-color 150ms ease, border-color 150ms ease;
+    }
+
+    .cc-check svg {
+        opacity: 0;
+        transform: scale(0.6);
+        transition: opacity 150ms ease, transform 150ms ease;
+    }
+
+    .cc-option-active .cc-check {
+        background-color: var(--cc-brown);
+        border-color: var(--cc-brown);
+    }
+
+    .cc-option-active .cc-check svg {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+/* Separate rule: a browser without :has() would otherwise drop the whole list. */
+.cc-option:has(input:focus-visible) {
+    outline: 3px solid rgba(8, 117, 184, 0.35);
+    outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .cc-btn,
+    .cc-btn-outline,
+    .cc-chip,
+    .cc-option,
+    .cc-header,
+    .cc-check svg {
+        transition: none;
+    }
+}

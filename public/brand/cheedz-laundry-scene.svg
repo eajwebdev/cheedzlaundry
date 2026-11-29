@@ -1,0 +1,111 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="560" viewBox="0 0 800 560">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F5FBFF"/>
+      <stop offset="1" stop-color="#D3EFFD"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#B8E9FA" stop-opacity="0.9"/>
+      <stop offset="1" stop-color="#B8E9FA" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="bubble" cx="0.35" cy="0.32" r="0.7">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.95"/>
+      <stop offset="0.55" stop-color="#E6F6FF" stop-opacity="0.6"/>
+      <stop offset="1" stop-color="#7CD4FF" stop-opacity="0.5"/>
+    </radialGradient>
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#EEF7FD"/>
+    </linearGradient>
+    <linearGradient id="water" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#16A9E4"/>
+      <stop offset="1" stop-color="#0875B8"/>
+    </linearGradient>
+    <clipPath id="drumA"><circle cx="205" cy="378" r="66"/></clipPath>
+    <clipPath id="drumB"><circle cx="445" cy="378" r="66"/></clipPath>
+    <g id="b">
+      <circle r="1" fill="url(#bubble)" stroke="#16A9E4" stroke-opacity="0.5" stroke-width="0.06"/>
+      <ellipse cx="-0.35" cy="-0.38" rx="0.22" ry="0.13" fill="#FFFFFF" transform="rotate(-35 -0.35 -0.38)"/>
+    </g>
+    <path id="spark" d="M0 -1 C0.12 -0.12 0.12 -0.12 1 0 C0.12 0.12 0.12 0.12 0 1 C-0.12 0.12 -0.12 0.12 -1 0 C-0.12 -0.12 -0.12 -0.12 0 -1Z" fill="#16A9E4"/>
+    <!-- One washer, drawn at the origin and placed twice. -->
+    <g id="washer">
+      <rect x="0" y="0" width="210" height="300" rx="22" fill="url(#body)" stroke="#CFE6F5" stroke-width="3"/>
+      <rect x="0" y="0" width="210" height="62" rx="22" fill="#E6F6FF"/>
+      <rect x="0" y="40" width="210" height="22" fill="#E6F6FF"/>
+      <path d="M0 62 H210" stroke="#CFE6F5" stroke-width="3"/>
+      <rect x="20" y="22" width="62" height="18" rx="6" fill="#FFFFFF" stroke="#CFE6F5" stroke-width="2"/>
+      <circle cx="120" cy="31" r="5" fill="#16A9E4"/>
+      <circle cx="138" cy="31" r="5" fill="#7CD4FF"/>
+      <circle cx="176" cy="31" r="13" fill="#FFFFFF" stroke="#0875B8" stroke-width="3"/>
+      <path d="M176 31 V21" stroke="#073C68" stroke-width="3" stroke-linecap="round"/>
+      <circle cx="105" cy="178" r="88" fill="#E6F6FF" stroke="#CFE6F5" stroke-width="3"/>
+      <circle cx="105" cy="178" r="76" fill="#073C68"/>
+      <circle cx="105" cy="178" r="66" fill="#F5FBFF"/>
+    </g>
+    <g id="towel">
+      <rect x="0" y="0" width="170" height="40" rx="14"/>
+    </g>
+  </defs>
+
+  <rect width="800" height="640" rx="0" fill="url(#bg)"/>
+  <circle cx="620" cy="120" r="220" fill="url(#glow)"/>
+  <circle cx="120" cy="90" r="150" fill="url(#glow)" opacity="0.7"/>
+
+  <!-- Rail with a shirt on a hanger -->
+  <path d="M560 70 H760" stroke="#073C68" stroke-width="6" stroke-linecap="round"/>
+  <path d="M660 70 V86 Q660 92 666 95 A12 12 0 1 0 648 84" fill="none" stroke="#07538B" stroke-width="5" stroke-linecap="round" transform="translate(0 0)"/>
+  <path d="M660 100 L624 122 H696 Z" fill="none" stroke="#07538B" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M624 120 L600 129 L576 162 L601 184 L614 171 V232 H706 V171 L719 184 L744 162 L720 129 L696 120 Q660 150 624 120Z" fill="#0875B8"/>
+  <path d="M614 214 Q660 196 706 214" fill="none" stroke="#16A9E4" stroke-width="6" stroke-linecap="round"/>
+
+  <!-- Floor -->
+  <rect x="0" y="499" width="800" height="141" fill="#CFE6F5"/>
+  <path d="M0 499 H800" stroke="#A9DCF5" stroke-width="4"/>
+  <ellipse cx="205" cy="501" rx="118" ry="10" fill="#073C68" opacity="0.12"/>
+  <ellipse cx="445" cy="501" rx="118" ry="10" fill="#073C68" opacity="0.12"/>
+  <ellipse cx="660" cy="501" rx="96" ry="9" fill="#073C68" opacity="0.12"/>
+
+  <!-- Two front-loaders -->
+  <use href="#washer" x="100" y="200"/>
+  <use href="#washer" x="340" y="200"/>
+
+  <!-- Water tumbling inside each drum -->
+  <g clip-path="url(#drumA)">
+    <path d="M120 386 Q150 364 182 382 T246 380 T300 384 V460 H120Z" fill="url(#water)"/>
+    <path d="M120 386 Q150 364 182 382 T246 380 T300 384" fill="none" stroke="#FFFFFF" stroke-width="5" opacity="0.9"/>
+    <use href="#b" transform="translate(186 352) scale(9)"/>
+    <use href="#b" transform="translate(222 338) scale(6)"/>
+  </g>
+  <g clip-path="url(#drumB)">
+    <path d="M360 392 Q392 372 424 388 T488 384 T540 390 V460 H360Z" fill="url(#water)"/>
+    <path d="M360 392 Q392 372 424 388 T488 384 T540 390" fill="none" stroke="#FFFFFF" stroke-width="5" opacity="0.9"/>
+    <use href="#b" transform="translate(430 350) scale(8)"/>
+    <use href="#b" transform="translate(462 362) scale(5)"/>
+  </g>
+  <path d="M163 336 A60 60 0 0 1 196 316" fill="none" stroke="#FFFFFF" stroke-width="6" stroke-linecap="round" opacity="0.9"/>
+  <path d="M403 336 A60 60 0 0 1 436 316" fill="none" stroke="#FFFFFF" stroke-width="6" stroke-linecap="round" opacity="0.9"/>
+
+  <!-- Freshly folded towels -->
+  <g transform="translate(575 339)">
+    <use href="#towel" y="120" fill="#FFFFFF" stroke="#CFE6F5" stroke-width="3"/>
+    <path d="M14 140 H156" stroke="#E6F6FF" stroke-width="4" stroke-linecap="round"/>
+    <use href="#towel" x="6" y="80" fill="#0875B8"/>
+    <path d="M20 100 H162" stroke="#16A9E4" stroke-width="4" stroke-linecap="round"/>
+    <use href="#towel" x="-4" y="40" fill="#7CD4FF"/>
+    <path d="M10 60 H152" stroke="#B8E9FA" stroke-width="4" stroke-linecap="round"/>
+    <use href="#towel" x="10" y="0" fill="#FFFFFF" stroke="#CFE6F5" stroke-width="3"/>
+    <path d="M24 20 H166" stroke="#E6F6FF" stroke-width="4" stroke-linecap="round"/>
+  </g>
+
+  <!-- Bubbles and sparkle -->
+  <use href="#b" transform="translate(96 150) scale(18)"/>
+  <use href="#b" transform="translate(150 96) scale(10)"/>
+  <use href="#b" transform="translate(330 130) scale(14)"/>
+  <use href="#b" transform="translate(380 80) scale(8)"/>
+  <use href="#b" transform="translate(520 150) scale(11)"/>
+  <use href="#b" transform="translate(760 300) scale(13)"/>
+  <use href="#spark" transform="translate(470 92) scale(13)"/>
+  <use href="#spark" transform="translate(760 240) scale(9)" opacity="0.8"/>
+  <use href="#spark" transform="translate(60 260) scale(8)" opacity="0.7"/>
+</svg>
