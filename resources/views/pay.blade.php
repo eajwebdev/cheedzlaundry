@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#03172A">
-  <title>Pay in one scan at {{ $branchName ?? $appBusinessName }}</title>
+  <title>Pay in one scan at {{ $appBusinessName }}</title>
   <link rel="icon" href="{{ $appBusinessLogo }}">
   <!-- Fonts & base styles -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -536,7 +536,7 @@
   <section class="pitch">
     <div class="mark">
       <span><img src="{{ $appBusinessLogo }}" alt=""></span>
-      <b>{{ $branchName ?? $appBusinessName }}</b>
+      <b>{{ $appBusinessName }}</b>
     </div>
     <p class="eyebrow">QRPH &middot; Cashless payment</p>
     <h1>Pay in <em>one scan</em>.</h1>
@@ -560,12 +560,12 @@
     <div class="qr" id="qrContainer">
       <b></b><b></b><b></b><b></b>
       <!-- QR image – using Blade's asset helper -->
-      <img id="qrImage" src="{{ asset($qrImage ?? 'uploads/pay.png') }}" alt="QR code for paying {{ $branchName ?? $appBusinessName }}">
+      <img id="qrImage" src="{{ asset('uploads/pay.png') }}" alt="QR code for paying {{ $appBusinessName }}">
     </div>
 
     <div class="perf"></div>
 
-    <p class="store">{{ $branchName ?? $appBusinessName }}</p>
+    <p class="store">{{ $appBusinessName }}</p>
     <p class="hint">Scan the code to pay. Amount is entered in your app.</p>
 
     <!-- ACTIONS: PRINT WAYBILL (VOZY P50) & DOWNLOAD -->
@@ -574,7 +574,7 @@
         <svg viewBox="0 0 24 24"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
         Print Waybill
       </button>
-      <a id="downloadQrBtn" class="dl-btn" download="{{ $qrDownload ?? 'QR.png' }}" href="#">
+      <a id="downloadQrBtn" class="dl-btn" download="QR.png" href="#">
         <svg viewBox="0 0 24 24"><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/><polyline points="8 12 12 16 16 12"/><line x1="12" y1="2" x2="12" y2="16"/></svg>
         Download QR
       </a>
@@ -604,12 +604,12 @@
 <div class="waybill-card" id="waybillCard" aria-hidden="true">
   <div class="wb-frame">
     <div class="wb-header">
-      <div class="wb-store">{{ $branchName ?? $appBusinessName }}</div>
+      <div class="wb-store">{{ $appBusinessName }}</div>
       <div class="wb-tag">Official Payment Waybill &bull; QRPH</div>
     </div>
     <div class="wb-divider"></div>
     <div class="wb-body">
-      <img id="waybillQrImage" class="wb-qr" src="{{ asset($qrImage ?? 'uploads/pay.png') }}" alt="QR Code for {{ $branchName ?? $appBusinessName }}">
+      <img id="waybillQrImage" class="wb-qr" src="{{ asset('uploads/pay.png') }}" alt="QR Code for {{ $appBusinessName }}">
     </div>
     <div class="wb-divider"></div>
     <div class="wb-footer">
@@ -653,7 +653,7 @@
       var wbQr = document.getElementById('waybillQrImage');
       if (url && url !== '#') {
         downloadBtn.href = url;
-        downloadBtn.download = @json($qrDownload ?? 'QR.png');
+        downloadBtn.download = 'QR.png';
         if (wbQr && wbQr.getAttribute('src') !== url) {
           wbQr.src = url;
         }

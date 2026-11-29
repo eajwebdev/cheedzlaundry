@@ -68,7 +68,7 @@ class ZReadingStepsTest extends TestCase
     public function test_nov_06_balances_with_an_explained_machine_and_adds_the_missing_cycle(): void
     {
         $payload = $this->payload();
-        $payload['machine_counters'][1]['wash'] = ['ending' => 101, 'non_job_cycles' => ['not_recorded' => 1], 'jo_ref' => 'JO-0412'];
+        $payload['machine_counters'][1]['wash'] = ['count' => 1, 'non_job_cycles' => ['not_recorded' => 1], 'jo_ref' => 'JO-0412'];
 
         $this->actingAs($this->attendant)->post(route('admin.z-readings.store'), $payload)->assertSessionHasNoErrors();
 
@@ -82,30 +82,47 @@ class ZReadingStepsTest extends TestCase
         $this->assertSame($this->attendant->id, $z->closed_by);
     }
 
-    public function test_unexplained_machine_and_missing_jo_number_block_the_save(): void
+    public function test_machines_that_do_not_match_never_block_the_save(): void
     {
-        $payload = $this->payload();
-        $payload['machine_counters'][1]['wash'] = ['ending' => 101];
-        $this->actingAs($this->attendant)->post(route('admin.z-readings.store'), $payload)->assertSessionHasErrors('machine_counters.1.wash.non_job_cycles');
+        $this->wash(machine: 2);
+        $payload = $this->payload(['machine_counters' => [
+            1 => ['wash' => ['count' => 3], 'dry' => ['count' => 1, 'non_job_cycles' => ['not_recorded' => 1]]],
+            2 => ['wash' => ['count' => 0], 'dry' => ['count' => 1, 'non_job_cycles' => ['not_recorded' => 1], 'jo_ref' => 'JO-NOPE']],
+        ]]);
 
-        $payload['machine_counters'][1]['wash'] += ['non_job_cycles' => ['not_recorded' => 1]];
-        $this->actingAs($this->attendant)->post(route('admin.z-readings.store'), $payload)->assertSessionHasErrors('machine_counters.1.wash.jo_ref');
+        $this->actingAs($this->attendant)->post(route('admin.z-readings.store'), $payload)
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('success', fn ($message) => str_contains($message, 'JO-NOPE'));
 
-        $payload['machine_counters'][1]['wash']['jo_ref'] = 'JO-NOPE';
-        $this->actingAs($this->attendant)->post(route('admin.z-readings.store'), $payload)->assertSessionHasErrors('machine_counters.1.wash.jo_ref');
-
-        $payload['machine_counters'][1]['wash'] = ['ending' => 99];
-        $this->actingAs($this->attendant)->post(route('admin.z-readings.store'), $payload)->assertSessionHasErrors('machine_counters.1.wash.fault');
-
-        $this->assertDatabaseCount('z_readings', 1);
+        $z = $this->z();
+        $this->assertSame('off', $z->machine_counters[1]['wash']['reconciliation_status']);
+        $this->assertSame(3, $z->machine_counters[1]['wash']['unexplained_cycles']);
+        $this->assertSame('off', $z->machine_counters[1]['dry']['reconciliation_status']);
+        $this->assertSame('counter_low', $z->machine_counters[2]['wash']['reconciliation_status']);
+        $this->assertSame(-1, $z->machine_counters[2]['wash']['unexplained_cycles']);
+        $this->assertSame('off', $z->machine_counters[2]['dry']['reconciliation_status']);
+        $this->assertSame(4, $z->machinesOff());
+        // Only the real job-order wash exists: an unfinished reason adds no cycle.
+        $this->assertSame(1, CycleRecord::query()->count());
+        $this->actingAs($this->admin)->get(route('admin.z-readings.index'))->assertOk()->assertSee('unexplained');
     }
 
-    public function test_cash_over_and_gcash_short_each_show_in_their_own_step_and_need_a_remark(): void
+    public function test_a_reason_count_larger_than_the_difference_adds_no_cycles(): void
     {
-        $payload = $this->payload(['cash_count' => ['1' => 1864], 'actual_gcash_amount' => 4203]);
+        $payload = $this->payload(['machine_counters' => [
+            1 => ['wash' => ['count' => 1, 'non_job_cycles' => ['not_recorded' => 500], 'jo_ref' => 'JO-0412']],
+        ]]);
 
-        $this->actingAs($this->attendant)->post(route('admin.z-readings.store'), $payload)->assertSessionHasErrors('remarks');
-        $this->actingAs($this->attendant)->post(route('admin.z-readings.store'), $payload + ['remarks' => 'Change mix-up'])->assertSessionHasNoErrors();
+        $this->actingAs($this->attendant)->post(route('admin.z-readings.store'), $payload)->assertSessionHasNoErrors();
+
+        $this->assertSame('off', $this->z()->machine_counters[1]['wash']['reconciliation_status']);
+        $this->assertSame(0, CycleRecord::query()->count());
+    }
+
+    public function test_cash_over_and_gcash_short_each_show_in_their_own_step_and_save_without_a_remark(): void
+    {
+        $this->actingAs($this->attendant)->post(route('admin.z-readings.store'), $this->payload(['cash_count' => ['1' => 1864], 'actual_gcash_amount' => 4203]))
+            ->assertSessionHasNoErrors();
 
         $z = $this->z();
         $this->assertSame('50.00', $z->cash_diff);
@@ -174,40 +191,40 @@ class ZReadingStepsTest extends TestCase
             ->assertOk()
             ->assertSeeInOrder(['Balance at last Z-Reading', '₱4,300.00'])
             ->assertSeeInOrder(['Bag from Nov 06 closing', '₱1,314.00'])
-            ->assertSee('\\u0022begin\\u0022:100', false)
             ->assertSee('Titan 15 kg');
     }
 
-    public function test_end_counter_fills_in_as_start_plus_job_order_cycles(): void
+    public function test_machine_counts_fill_in_from_the_job_orders_and_can_be_corrected(): void
     {
-        CycleRecord::query()->create([
-            'job_order_id' => $this->order->id, 'user_id' => $this->admin->id, 'cycle_type' => 'wash',
-            'machine_number' => 1, 'cycle_number' => 1, 'started_at' => self::DATE.' 10:00:00', 'ended_at' => self::DATE.' 11:00:00',
-        ]);
+        $this->wash(machine: 1);
 
         $this->actingAs($this->attendant)->get(route('admin.z-readings.create', ['business_date' => self::DATE]))
             ->assertOk()
-            ->assertSee('\\u0022begin\\u0022:100,\\u0022begin_editable\\u0022:false,\\u0022end\\u0022:101', false)
-            ->assertSee('\\u0022begin\\u0022:200,\\u0022begin_editable\\u0022:false,\\u0022end\\u0022:200', false);
+            ->assertSee('\\u0022count\\u0022:1,\\u0022system\\u0022:1', false)
+            ->assertSee('\\u0022count\\u0022:0,\\u0022system\\u0022:0', false)
+            ->assertDontSee('[beginning]')
+            ->assertDontSee('[ending]');
+
+        // Nothing typed for the machines: they equal the job orders.
+        $this->actingAs($this->attendant)->post(route('admin.z-readings.store'), $this->payload())->assertSessionHasNoErrors();
+        $row = $this->z()->machine_counters[1]['wash'];
+        $this->assertSame([1, 1, 'matched'], [$row['total'], $row['system_cycles'], $row['reconciliation_status']]);
+        $this->assertSame(0, $this->z()->machinesOff());
+
+        // An admin corrects the count; the corrected number is what the page shows next time.
+        $this->actingAs($this->admin)->post(route('admin.z-readings.store'), $this->payload([
+            'machine_counters' => [1 => ['wash' => ['count' => 2, 'non_job_cycles' => ['tub_cleaning' => 1]]]], 'edit_reason' => 'Tub cleaning',
+        ]))->assertSessionHasNoErrors();
+        $this->assertSame('explained', $this->z()->machine_counters[1]['wash']['reconciliation_status']);
+        $this->actingAs($this->admin)->get(route('admin.z-readings.create', ['business_date' => self::DATE]))
+            ->assertSee('\\u0022count\\u0022:2,\\u0022system\\u0022:1', false);
     }
 
-    public function test_a_counter_that_skips_cycles_can_be_explained_with_a_reason(): void
+    public function test_a_machine_with_fewer_cycles_can_be_explained_with_a_reason(): void
     {
-        // Washer 3 case: one job-order wash, but the counter did not move.
-        CycleRecord::query()->create([
-            'job_order_id' => $this->order->id, 'user_id' => $this->admin->id, 'cycle_type' => 'wash',
-            'machine_number' => 2, 'cycle_number' => 1, 'started_at' => self::DATE.' 10:00:00', 'ended_at' => self::DATE.' 11:00:00',
-        ]);
-        $payload = $this->payload();
+        $this->wash(machine: 2);
+        $payload = $this->payload(['machine_counters' => [2 => ['wash' => ['count' => 0, 'fault' => 'counter_not_working']]]]);
 
-        $this->actingAs($this->attendant)->post(route('admin.z-readings.store'), $payload)
-            ->assertSessionHasErrors('machine_counters.2.wash.fault');
-
-        $payload['machine_counters'][2]['wash']['fault'] = 'other';
-        $this->actingAs($this->attendant)->post(route('admin.z-readings.store'), $payload)
-            ->assertSessionHasErrors('machine_counters.2.wash.fault');
-
-        $payload['machine_counters'][2]['wash']['fault'] = 'counter_not_working';
         $this->actingAs($this->attendant)->post(route('admin.z-readings.store'), $payload)->assertSessionHasNoErrors();
 
         $row = $this->z()->machine_counters[2]['wash'];
@@ -339,11 +356,15 @@ class ZReadingStepsTest extends TestCase
             'deposit_slip_amount' => 1600,
             'deposit_slip_ref' => '0045821',
             'float_for_tomorrow' => 136,
-            'machine_counters' => [
-                1 => ['wash' => ['ending' => 100], 'dry' => ['ending' => 200]],
-                2 => ['wash' => ['ending' => 100], 'dry' => ['ending' => 200]],
-            ],
         ], $overrides, ['branch_id' => $this->branch->id]);
+    }
+
+    private function wash(int $machine): void
+    {
+        CycleRecord::query()->create([
+            'job_order_id' => $this->order->id, 'user_id' => $this->admin->id, 'cycle_type' => 'wash',
+            'machine_number' => $machine, 'cycle_number' => 1, 'started_at' => self::DATE.' 10:00:00', 'ended_at' => self::DATE.' 11:00:00',
+        ]);
     }
 
     private function z(): ZReading

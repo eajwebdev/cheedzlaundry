@@ -53,7 +53,7 @@ class ZReadingController extends Controller
         'other' => 'Other (explain)',
     ];
 
-    /** Why a counter shows fewer cycles than the job orders, or went below its Start. */
+    /** Why a machine ran fewer cycles than the job orders show. */
     public const COUNTER_FAULT_REASONS = [
         'counter_not_working' => 'Counter not working / not counting',
         'counter_reset' => 'Counter was reset or replaced',
@@ -171,8 +171,7 @@ class ZReadingController extends Controller
             'deposit_slip_ref' => ['nullable', 'string', 'max:50'],
             'float_for_tomorrow' => ['nullable', 'numeric', 'min:0', 'max:999999999.99'],
             'machine_counters' => ['nullable', 'array'],
-            'machine_counters.*.*.beginning' => ['nullable', 'integer', 'min:0', 'max:999999999'],
-            'machine_counters.*.*.ending' => ['nullable', 'integer', 'min:0', 'max:999999999'],
+            'machine_counters.*.*.count' => ['nullable', 'integer', 'min:0', 'max:999999'],
             'machine_counters.*.*.non_job_cycles' => ['nullable', 'array'],
             'machine_counters.*.*.non_job_cycles.*' => ['nullable', 'integer', 'min:0', 'max:999999'],
             'machine_counters.*.*.notes' => ['nullable', 'string', 'max:500'],
@@ -223,9 +222,6 @@ class ZReadingController extends Controller
         $steps = $this->steps($branch, $closing, $validated);
         if ($steps['errors'] !== []) {
             throw ValidationException::withMessages($steps['errors']);
-        }
-        if ($steps['status'] === 'with_over_short' && ! $remarks) {
-            throw ValidationException::withMessages(['remarks' => 'Explain the over/short in Remarks.']);
         }
         if (! $steps['sales']['matches']) {
             // A sales mismatch is a POS bug, not a staff error: show it, log it for the developer.
@@ -302,6 +298,9 @@ class ZReadingController extends Controller
         $message = "Z-Reading {$reading->reading_number} saved.";
         if ($changed !== []) {
             $message .= ' Openings recalculated for: '.implode(', ', $changed).'.';
+        }
+        if ($steps['unknown_job_orders'] !== []) {
+            $message .= ' Job order not found at this branch, so no cycle was added: '.implode(', ', $steps['unknown_job_orders']).'.';
         }
         if ($steps['status'] === 'with_over_short') {
             ShopCash::alert($request, $reading, $branchId, "Z-Reading {$reading->reading_number} saved with over/short: ".$steps['off_summary'].'.');
@@ -682,7 +681,6 @@ class ZReadingController extends Controller
             'bag_due' => (float) $shopCash['bag_due'],
             'bag_deposited' => round((float) $bagDeposits->sum('bag_amount'), 2),
             'bag_refs' => $bagDeposits->pluck('reference_no')->filter()->implode(', '),
-            'previous_counters' => $previous?->machine_counters ?? [],
             'system_cycles' => $this->machineCycleCounts($summary),
             'missed_date' => $missedDate,
             'sales' => [
@@ -703,6 +701,7 @@ class ZReadingController extends Controller
     /**
      * Server copy of the page's step math (never trust the client).
      * Returns the computed step results plus the blockers as validation errors.
+     * A machine, cash, GCash or slip that does not match is saved as it is; it never blocks.
      */
     private function steps(Branch $branch, array $closing, array $input): array
     {
@@ -713,46 +712,28 @@ class ZReadingController extends Controller
         // Step 2 · Machines
         $machines = [];
         $missingCycles = [];
+        $unknownJobOrders = [];
         foreach ($this->machineNumbers($branch, $closing) as $machine) {
             foreach (['wash', 'dry'] as $type) {
                 $in = (array) data_get($input, "machine_counters.{$machine}.{$type}", []);
-                $previousEnding = data_get($closing['previous_counters'], "{$machine}.{$type}.ending");
-                $begin = is_numeric($previousEnding) ? (int) $previousEnding : (is_numeric($in['beginning'] ?? null) ? (int) $in['beginning'] : null);
-                $end = is_numeric($in['ending'] ?? null) ? (int) $in['ending'] : null;
-                $row = $this->machineRow($begin, $end, (int) data_get($closing['system_cycles'], "{$machine}.{$type}", 0), (array) ($in['non_job_cycles'] ?? []), $in['notes'] ?? null, $in['jo_ref'] ?? null, $in['fault'] ?? null);
-                $machines[$machine][$type] = $row;
+                $system = (int) data_get($closing['system_cycles'], "{$machine}.{$type}", 0);
+                $count = is_numeric($in['count'] ?? null) ? (int) $in['count'] : $system;
+                $row = $this->machineRow($count, $system, (array) ($in['non_job_cycles'] ?? []), $in['notes'] ?? null, $in['jo_ref'] ?? null, $in['fault'] ?? null);
 
-                $key = "machine_counters.{$machine}.{$type}";
-                $label = ucfirst($type)." {$machine}";
-                $extra = (int) $row['total'] - $row['system_cycles'];
-                if ($begin === null) {
-                    $errors["{$key}.beginning"] = "{$label}: enter the Start counter.";
-                } elseif ($row['reconciliation_status'] === 'empty') {
-                    $errors["{$key}.ending"] = "{$label}: enter the End counter.";
-                } elseif ($row['fault'] !== null || in_array($row['reconciliation_status'], ['end_low', 'counter_low'], true)) {
-                    if ($row['reconciliation_status'] !== 'explained') {
-                        $errors["{$key}.fault"] = $row['fault'] === 'other'
-                            ? "{$label}: explain the reason in the notes."
-                            : "{$label}: ".($row['ending'] < $row['beginning'] ? 'End is lower than Start' : 'counter is lower than the job orders').'. Pick a reason.';
-                    }
-                } elseif ($row['non_job_total'] !== max(0, $extra)) {
-                    $errors["{$key}.non_job_cycles"] = "{$label}: the reasons must add up to {$extra} extra cycle(s).";
-                } elseif ($row['non_job_cycles']['not_recorded'] > 0 && ! $row['jo_ref']) {
-                    $errors["{$key}.jo_ref"] = "{$label}: give the job order # for the wash/dry not clicked in POS.";
-                } elseif ($row['non_job_cycles']['other'] > 0 && ! $row['notes']) {
-                    $errors["{$key}.notes"] = "{$label}: explain the cycles marked Other.";
-                } elseif ($row['non_job_cycles']['not_recorded'] > 0) {
+                if ($row['reconciliation_status'] === 'explained' && $row['non_job_cycles']['not_recorded'] > 0) {
                     $order = JobOrder::query()
                         ->where('job_order_number', $row['jo_ref'])
                         // Same rule the machine counts use, so the cycle lands on this branch's machine.
                         ->whereRaw('COALESCE(processing_branch_id, branch_id) = ?', [$branch->id])
                         ->first(['id']);
-                    if (! $order) {
-                        $errors["{$key}.jo_ref"] = "{$label}: no job order {$row['jo_ref']} at this branch.";
-                    } else {
+                    if ($order) {
                         $missingCycles[] = ['job_order_id' => $order->id, 'machine' => $machine, 'type' => $type, 'count' => $row['non_job_cycles']['not_recorded']];
+                    } else {
+                        $row['reconciliation_status'] = 'off';
+                        $unknownJobOrders[] = $row['jo_ref'];
                     }
                 }
+                $machines[$machine][$type] = $row;
             }
         }
 
@@ -824,6 +805,7 @@ class ZReadingController extends Controller
             'errors' => $errors,
             'machines' => $machines,
             'missing_cycles' => $missingCycles,
+            'unknown_job_orders' => array_values(array_unique($unknownJobOrders)),
             'cash_count' => $cashCount,
             'cash' => ['expected' => $closing['should_be'], 'actual' => $actualCash, 'diff' => $cashDiff],
             'gcash' => [
@@ -844,13 +826,12 @@ class ZReadingController extends Controller
         ];
     }
 
-    /** One machine counter row. Reasons only count when the counter moved more than the job orders. */
-    private function machineRow(?int $begin, ?int $end, int $system, array $reasons, ?string $notes, ?string $joRef, ?string $fault = null): array
+    /** One machine row: its count against the job-order cycles. Reasons only count when it ran more than the job orders. */
+    private function machineRow(int $count, int $system, array $reasons, ?string $notes, ?string $joRef, ?string $fault = null): array
     {
-        $used = $begin !== null && $end !== null ? $end - $begin : null;
-        $diff = $used === null ? null : $used - $system;
-        // A fault reason only applies when the counter shows too few cycles (or went below Start).
-        $fault = $diff !== null && ($used < 0 || $diff < 0) && array_key_exists((string) $fault, self::COUNTER_FAULT_REASONS) ? $fault : null;
+        $diff = $count - $system;
+        // A fault reason only applies when the machine shows too few cycles.
+        $fault = $diff < 0 && array_key_exists((string) $fault, self::COUNTER_FAULT_REASONS) ? $fault : null;
         $reasons = collect(self::NON_JOB_CYCLE_REASONS)
             ->map(fn ($label, $reason) => $diff > 0 ? max(0, (int) ($reasons[$reason] ?? 0)) : 0)
             ->all();
@@ -860,21 +841,17 @@ class ZReadingController extends Controller
         $joRef = $reasons['not_recorded'] > 0 && filled($joRef) ? trim($joRef) : null;
 
         return [
-            'beginning' => $begin,
-            'ending' => $end,
-            'total' => $used === null ? null : max(0, $used),
+            'total' => $count,
             'system_cycles' => $system,
             'non_job_cycles' => $reasons,
             'non_job_total' => $reasonTotal,
-            'unexplained_cycles' => $diff === null ? null : ($faultExplained ? 0 : $diff - $reasonTotal),
+            'unexplained_cycles' => $faultExplained ? 0 : $diff - $reasonTotal,
             'fault' => $fault,
             'notes' => $notes,
             'jo_ref' => $joRef,
             'reconciliation_status' => match (true) {
-                $used === null => 'empty',
-                $faultExplained => 'explained',
-                $used < 0 => 'end_low',
                 $diff === 0 => 'matched',
+                $faultExplained => 'explained',
                 $diff < 0 => 'counter_low',
                 $reasonTotal === $diff && ($reasons['not_recorded'] === 0 || $joRef) && ($reasons['other'] === 0 || $notes) => 'explained',
                 default => 'off',
@@ -900,9 +877,9 @@ class ZReadingController extends Controller
         foreach (['wash', 'dry'] as $type) {
             foreach ($this->machineNumbers($branch, $closing) as $machine) {
                 $source = is_array($old) ? (array) data_get($old, "{$machine}.{$type}", []) : (array) data_get($reading?->machine_counters, "{$machine}.{$type}", []);
-                $previousEnding = data_get($closing['previous_counters'], "{$machine}.{$type}.ending");
+                // Typed (old input) or saved count; otherwise the job-order cycles.
+                $count = $source['count'] ?? $source['total'] ?? null;
                 $class = MachineClass::forMachine($branch, $machine);
-                $begin = is_numeric($previousEnding) ? (int) $previousEnding : (is_numeric($source['beginning'] ?? null) ? (int) $source['beginning'] : null);
                 $system = (int) data_get($closing['system_cycles'], "{$machine}.{$type}", 0);
 
                 $rows[] = [
@@ -910,10 +887,7 @@ class ZReadingController extends Controller
                     'type' => $type,
                     'label' => ucfirst($type)." {$machine}",
                     'model' => MachineClass::label($class).' '.MachineClass::definitions()[$class]['rated_kg'].' kg',
-                    'begin' => $begin,
-                    'begin_editable' => ! is_numeric($previousEnding),
-                    // Client: End fills in as Start + job order cycles; staff change it if the machine shows otherwise.
-                    'end' => is_numeric($source['ending'] ?? null) ? (int) $source['ending'] : ($begin !== null ? $begin + $system : null),
+                    'count' => is_numeric($count) ? (int) $count : $system,
                     'system' => $system,
                     'notes' => $source['notes'] ?? '',
                     'jo_ref' => $source['jo_ref'] ?? '',
@@ -951,7 +925,7 @@ class ZReadingController extends Controller
     }
 
     /**
-     * After an admin edits a Z, every later Z's openings (counters, GCash, bag) and the
+     * After an admin edits a Z, every later Z's openings (GCash, bag) and the
      * Shop Cash openings that expect its float are carried forward again.
      *
      * @return list<string> reading numbers that changed
@@ -977,16 +951,6 @@ class ZReadingController extends Controller
                 $expectedGcash = round((float) $reading->expected_gcash_amount - (float) $reading->gcash_opening + $gcashOpening, 2);
                 $gcashDiff = round((float) $reading->actual_gcash_amount - $expectedGcash, 2);
                 $depositDiff = $reading->deposit_carried_over || $bagDue <= 0 ? 0.0 : round((float) $reading->deposit_slip_amount - $bagDue, 2);
-                $counters = collect($reading->machine_counters ?? [])->map(fn ($types, $machine) => collect($types)->map(fn ($row, $type) => $this->machineRow(
-                    is_numeric($ending = data_get($previous->machine_counters, "{$machine}.{$type}.ending")) ? (int) $ending : ($row['beginning'] ?? null),
-                    $row['ending'] ?? null,
-                    (int) ($row['system_cycles'] ?? 0),
-                    $row['non_job_cycles'] ?? [],
-                    $row['notes'] ?? null,
-                    $row['jo_ref'] ?? null,
-                    $row['fault'] ?? null,
-                ))->all())->all();
-
                 $reading->fill([
                     'gcash_opening' => $gcashOpening,
                     'expected_gcash_amount' => $expectedGcash,
@@ -994,7 +958,6 @@ class ZReadingController extends Controller
                     'bag_due' => $bagDue,
                     'deposit_diff' => $depositDiff,
                     'deposit_bag_amount' => round((float) $reading->deposit_bag_amount + ($reading->deposit_carried_over ? $bagDue - (float) $reading->bag_due : 0), 2),
-                    'machine_counters' => $counters,
                     'expected_total_amount' => round((float) $reading->expected_cash_drawer_amount + $expectedGcash, 2),
                     'over_short_amount' => round((float) $reading->cash_diff + $gcashDiff, 2),
                     'status' => collect([(float) $reading->cash_diff, $gcashDiff, $depositDiff])->every(fn ($diff) => abs($diff) < 0.005) ? 'balanced' : 'with_over_short',

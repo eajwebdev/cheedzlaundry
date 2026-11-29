@@ -114,6 +114,15 @@ class ZReading extends Model
         );
     }
 
+    /** Machines saved with a difference nobody explained (a difference never blocks the save). */
+    public function machinesOff(): int
+    {
+        return collect($this->machine_counters ?? [])
+            ->flatMap(fn ($types) => array_values($types))
+            ->whereIn('reconciliation_status', ['off', 'end_low', 'counter_low'])
+            ->count();
+    }
+
     public function documentedNonJobCycles(): int
     {
         return (int) collect($this->machine_counters ?? [])->sum(

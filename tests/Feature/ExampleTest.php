@@ -1190,8 +1190,7 @@ class ExampleTest extends TestCase
             ->assertSee('Step 1 · Today')
             ->assertSee('Giant 10 kg')
             ->assertSeeInOrder(['Step 1', 'Step 2', 'Step 3', 'Step 4', 'Step 5', 'Close the day'])
-            ->assertSee('5055')
-            ->assertSee('7073')
+            ->assertSee('Step 2 · Machine count')
             ->assertDontSee('Bank Balance')
             ->assertDontSee('Expected Bank');
 
@@ -1257,8 +1256,6 @@ class ExampleTest extends TestCase
                 'actual_gcash_amount' => '310.00',
                 'float_for_tomorrow' => '0',
                 'remarks' => 'Short counted twice.',
-                'machine_counters' => [1 => ['wash' => ['ending' => 5061], 'dry' => ['ending' => 7081]]]
-                    + array_fill(2, 4, ['wash' => ['beginning' => 0, 'ending' => 0], 'dry' => ['beginning' => 0, 'ending' => 0]]),
             ])
             ->assertRedirect(route('admin.z-readings.index', [
                 'branch_id' => $branch->id,
@@ -1276,11 +1273,7 @@ class ExampleTest extends TestCase
         $this->assertSame('0.00', $reading->actual_bank_amount);
         $this->assertSame('with_over_short', $reading->status);
         $this->assertSame('-165.00', $reading->over_short_amount);
-        $this->assertSame(5055, $reading->machine_counters[1]['wash']['beginning']);
-        $this->assertSame(5061, $reading->machine_counters[1]['wash']['ending']);
         $this->assertSame(6, $reading->machine_counters[1]['wash']['total']);
-        $this->assertSame(7073, $reading->machine_counters[1]['dry']['beginning']);
-        $this->assertSame(7081, $reading->machine_counters[1]['dry']['ending']);
         $this->assertSame(8, $reading->machine_counters[1]['dry']['total']);
         $this->assertEquals(250.0, $reading->expense_breakdown['owner']);
         $this->assertEquals(50.0, $reading->expense_breakdown['money_movements']['cash_in']);

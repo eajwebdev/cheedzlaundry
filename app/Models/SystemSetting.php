@@ -45,6 +45,7 @@ class SystemSetting extends Model
         'maintenance_started_at',
         'booking_minimum_kilos',
         'free_delivery_minimum_kilos',
+        'online_booking_enabled',
     ];
 
     protected $casts = [
@@ -61,6 +62,7 @@ class SystemSetting extends Model
         'maintenance_started_at' => 'datetime',
         'booking_minimum_kilos' => 'decimal:2',
         'free_delivery_minimum_kilos' => 'decimal:2',
+        'online_booking_enabled' => 'boolean',
     ];
 
     public static function current(): self
@@ -97,6 +99,12 @@ class SystemSetting extends Model
     public function isUnderMaintenance(): bool
     {
         return (bool) ($this->maintenance_mode ?? false);
+    }
+
+    /** On unless an admin turned it off. */
+    public function acceptsOnlineBooking(): bool
+    {
+        return $this->online_booking_enabled ?? true;
     }
 
     public function isComplete(): bool

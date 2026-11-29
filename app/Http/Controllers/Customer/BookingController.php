@@ -26,6 +26,14 @@ class BookingController extends Controller
      */
     public function store(Request $request)
     {
+        // The page hides the form when booking is off; this stops one left open.
+        $settings = SystemSetting::current();
+
+        if (! $settings->acceptsOnlineBooking()) {
+            return redirect()->route('landing')->with('error', 'Online booking is closed for now.'
+                .(filled($settings->contact_number) ? ' Please call or text us at '.$settings->contact_number.'.' : ''));
+        }
+
         $validated = $this->validateBooking($request);
 
         $customer = Auth::guard('customer')->user() ?: $this->customerFor($validated);

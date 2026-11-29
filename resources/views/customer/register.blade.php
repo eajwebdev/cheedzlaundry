@@ -24,7 +24,7 @@
                         Your pickup is booked already. This just puts it somewhere you can track,
                         cancel and rebook it in one tap.
                     @else
-                        It takes about thirty seconds, and it is what lets you book pickups, track them and rebook in one tap.
+                        {{ $appOnlineBooking ? 'It takes about thirty seconds, and it is what lets you book pickups, track them and rebook in one tap.' : 'It takes about thirty seconds, and it keeps all your laundry orders in one place.' }}
                     @endif
                 </p>
             </div>
@@ -43,11 +43,11 @@
                 </div>
             @else
                 <ul class="mt-6 hidden space-y-3 lg:block">
-                    @foreach ([
-                        ['truck', 'Book in a minute', 'Your address and preferences are remembered for next time.'],
+                    @foreach (array_filter([
+                        $appOnlineBooking ? ['truck', 'Book in a minute', 'Your address and preferences are remembered for next time.'] : null,
                         ['search', 'Track every order', 'See where your laundry is without calling the branch.'],
                         ['jobOrders', 'Your full history', 'Past orders, totals and balances in one place.'],
-                    ] as [$icon, $title, $body])
+                    ]) as [$icon, $title, $body])
                         <li class="cc-card flex gap-4 p-4">
                             <span class="cc-icon-tile h-11 w-11"><span data-lucide="{{ $icon }}" class="h-5 w-5"></span></span>
                             <span>
@@ -106,7 +106,7 @@
                 </div>
 
                 <div>
-                    <label for="address" class="cc-label">Default Pickup Address <span class="text-cc-brown">*</span></label>
+                    <label for="address" class="cc-label">{{ $appOnlineBooking ? 'Default Pickup Address' : 'Address' }} <span class="text-cc-brown">*</span></label>
                     <textarea id="address" name="address" required rows="2" autocomplete="street-address" placeholder="House / Street / Barangay"
                               class="cc-input mt-1.5">{{ old('address', data_get($recent, 'pickup_address')) }}</textarea>
                     @error('address') <p class="cc-error">{{ $message }}</p> @enderror

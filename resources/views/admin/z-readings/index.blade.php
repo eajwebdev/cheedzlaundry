@@ -71,6 +71,8 @@
                                     <span class="text-xs text-muted">Legacy reading</span>
                                 @elseif($history->unexplainedMachineCycles() > 0)
                                     <span class="rounded-md bg-red-50 px-2 py-1 text-xs font-semibold text-red-700">{{ $history->unexplainedMachineCycles() }} unexplained</span>
+                                @elseif($history->machinesOff() > 0)
+                                    <span class="rounded-md bg-red-50 px-2 py-1 text-xs font-semibold text-red-700">{{ $history->machinesOff() }} need details</span>
                                 @else
                                     <span class="rounded-md bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-700">Matched</span>
                                 @endif

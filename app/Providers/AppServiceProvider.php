@@ -107,6 +107,7 @@ class AppServiceProvider extends ServiceProvider
                     'appBusinessName' => $businessName,
                     'appBusinessLogo' => $businessLogo,
                     'appPrimaryColor' => $settings?->primary_color ?: SystemSetting::DEFAULT_PRIMARY_COLOR,
+                    'appOnlineBooking' => $settings?->acceptsOnlineBooking() ?? true,
                     'appDarkModeDefault' => (bool) ($settings?->dark_mode_default ?? false),
                     'lowStockNotifications' => $lowStockNotifications,
                     'lowStockNotificationCount' => $lowStockNotificationCount,

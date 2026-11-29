@@ -69,27 +69,25 @@ function zReading(state, chips) {
         },
         signed(n) { return n > 0 ? '+' + n : String(n); },
         field(row, name) { return `machine_counters[${row.machine}][${row.type}][${name}]`; },
-        used(row) { return this.empty(row.begin) || this.empty(row.end) ? null : Number(row.end) - Number(row.begin); },
-        diff(row) { const used = this.used(row); return used === null ? 0 : used - row.system; },
+        // An empty count means "same as the job orders".
+        count(row) { return this.empty(row.count) ? row.system : Number(row.count); },
+        diff(row) { return this.count(row) - row.system; },
         // The picked reason, if it belongs to this row's list (extra cycles vs. too few).
         rowReason(row) {
             return (this.diff(row) > 0 ? this.extraReasons : this.faultReasons).includes(row.reason) ? row.reason : '';
         },
         machineState(row) {
-            const used = this.used(row);
-            if (used === null) return { tone: 'grey', text: 'Enter End' };
-            const diff = used - row.system;
+            const diff = this.diff(row);
             if (diff === 0) return { tone: 'green', text: 'Matches' };
             const reason = this.rowReason(row);
             if (reason && (diff < 0 || reason !== 'not_recorded' || String(row.jo_ref).trim()) && (reason !== 'other' || String(row.notes).trim())) return { tone: 'amber', text: 'Explained' };
-            if (used < 0) return { tone: 'red', text: 'End is lower than start' };
-            if (diff < 0) return { tone: 'red', text: 'Counter lower than job orders' };
-            return { tone: 'red', text: 'Off by ' + diff };
+            return { tone: 'red', text: Math.abs(diff) + (diff > 0 ? ' more' : ' fewer') + ' than job orders' };
         },
+        machinesOff() { return this.machines.filter(row => this.machineState(row).tone === 'red').length; },
         totalsLine() {
             return ['wash', 'dry'].map(type => {
                 const rows = this.machines.filter(row => row.type === type);
-                return type.charAt(0).toUpperCase() + type.slice(1) + ': counters ' + rows.reduce((t, row) => t + Math.max(0, this.used(row) || 0), 0) + ' · job orders ' + rows.reduce((t, row) => t + row.system, 0);
+                return type.charAt(0).toUpperCase() + type.slice(1) + ': machines ' + rows.reduce((t, row) => t + this.count(row), 0) + ' · job orders ' + rows.reduce((t, row) => t + row.system, 0);
             }).join('   ');
         },
         actualCash() {
@@ -110,11 +108,9 @@ function zReading(state, chips) {
             return '';
         },
         steps() {
-            const states = this.machines.map(row => this.machineState(row));
-            const toFix = states.filter(state => state.tone === 'red').length;
+            const machinesOff = this.machinesOff();
             const machines = this.machines.length === 0 ? { tone: 'green', text: 'No machines' }
-                : toFix ? { tone: 'red', text: toFix + ' machine(s) to fix' }
-                : states.some(state => state.tone === 'grey') ? { tone: 'grey', text: 'Enter counters' }
+                : machinesOff ? { tone: 'red', text: machinesOff + ' machine(s) do not match' }
                 : { tone: 'green', text: 'All machines OK' };
 
             const cashDiff = this.actualCash() - this.shouldBe;
@@ -155,18 +151,15 @@ function zReading(state, chips) {
             const steps = this.steps();
             return ! this.balanced(steps.cashDiff) || ! this.balanced(steps.gcashDiff) || ! this.balanced(steps.depositDiff);
         },
-        remarksRequired() { return this.off() || this.missed; },
         stillNeeded() {
             const steps = this.steps();
             const needed = [];
-            if (['red', 'grey'].includes(steps.machines.tone)) needed.push('machines');
             if (! Object.values(this.counts).some(count => ! this.empty(count))) needed.push('cash count');
             if (this.first && this.empty(this.gcashOpening)) needed.push('GCash starting balance');
             if (this.empty(this.actualGcash)) needed.push('GCash balance');
             if (steps.gcash.text === 'Finish transfer details') needed.push('GCash transfer details');
             if (steps.deposit.tone === 'grey') needed.push('deposit slip');
             if (this.empty(this.floatForTomorrow) || this.floatError()) needed.push("tomorrow's float");
-            if (this.off() && ! String(this.remarks).trim()) needed.push('an explanation for the over/short');
             if (this.missed && ! String(this.remarks).trim()) needed.push('a remark for the missed day');
             if (this.editing && ! String(this.editReason).trim()) needed.push('a reason for the change');
             return needed;
@@ -182,7 +175,7 @@ function zReading(state, chips) {
             <div>
                 <p class="text-xs font-semibold uppercase tracking-wide text-muted">End-of-day closing · {{ $branch->name }}</p>
                 <h1 class="text-xl font-semibold">Z-Reading — {{ \Illuminate\Support\Carbon::parse($businessDate)->format('D, M d, Y') }}</h1>
-                <p class="text-sm text-muted">Do the 5 steps in order. Each step turns green when it matches. If one turns red, the mistake is in that step.</p>
+                <p class="text-sm text-muted">Do the 5 steps in order. Each step turns green when it matches. If one turns red, check that step. You can still save when something does not match.</p>
             </div>
             <div class="flex flex-wrap gap-2">
                 <a href="{{ route('admin.z-readings.index', ['branch_id' => $branch->id, 'business_date' => $businessDate]) }}" class="inline-flex h-9 items-center gap-2 rounded-md border border-border bg-white px-3 text-sm font-medium hover:bg-smoke dark:border-gray-800 dark:bg-gray-950">
@@ -286,8 +279,8 @@ function zReading(state, chips) {
         <section id="step-2" class="rounded-lg border border-border bg-white p-3 shadow-sm dark:border-gray-800 dark:bg-gray-900">
             <div class="mb-3 flex items-start justify-between gap-2">
                 <div>
-                    <h2 class="text-base font-semibold">Step 2 · Machine counters</h2>
-                    <p class="text-xs text-muted">"End" fills in as Start + job order cycles. Check each machine and change End if its counter shows a different number.</p>
+                    <h2 class="text-base font-semibold">Step 2 · Machine count</h2>
+                    <p class="text-xs text-muted">Filled in automatically from the job orders. Change a count only if the machine really ran a different number of times.</p>
                 </div>
                 <span class="rounded-full border px-3 py-1 text-xs font-semibold" :class="tone(steps().machines.tone)" x-text="steps().machines.text"></span>
             </div>
@@ -295,31 +288,24 @@ function zReading(state, chips) {
                 <p class="text-sm text-muted">This branch has no machines.</p>
             @else
                 <div class="overflow-x-auto">
-                    <table class="w-full min-w-[720px] text-left text-sm">
+                    <table class="w-full min-w-[560px] text-left text-sm">
                         <thead class="bg-smoke text-xs uppercase text-muted dark:bg-gray-950">
-                            <tr><th class="px-2 py-2">Machine</th><th class="px-2 py-2">Type</th><th class="px-2 py-2">Start</th><th class="px-2 py-2">End</th><th class="px-2 py-2">Counter used</th><th class="px-2 py-2">Job orders</th><th class="px-2 py-2">Diff.</th><th class="px-2 py-2">Status</th></tr>
+                            <tr><th class="px-2 py-2">Machine</th><th class="px-2 py-2">Type</th><th class="px-2 py-2">Job orders</th><th class="px-2 py-2">Count</th><th class="px-2 py-2">Diff.</th><th class="px-2 py-2">Status</th></tr>
                         </thead>
                         <template x-for="row in machines" :key="row.label">
                             <tbody class="border-t border-border dark:border-gray-800">
                                 <tr>
                                     <td class="px-2 py-2 font-semibold" x-text="row.label"></td>
                                     <td class="px-2 py-2 text-xs text-muted" x-text="row.model"></td>
-                                    <td class="px-2 py-2">
-                                        <template x-if="row.begin_editable">
-                                            <input :name="field(row, 'beginning')" x-model.number="row.begin" type="number" min="0" step="1" inputmode="numeric" class="h-11 w-24 rounded-md border border-border bg-white px-2 text-right font-semibold dark:border-gray-800 dark:bg-gray-950" :aria-label="'Start ' + row.label">
-                                        </template>
-                                        <span x-show="! row.begin_editable" class="text-muted" x-text="row.begin"></span>
-                                    </td>
-                                    <td class="px-2 py-2"><input :name="field(row, 'ending')" x-model.number="row.end" type="number" min="0" step="1" inputmode="numeric" class="h-11 w-24 rounded-md border border-border bg-white px-2 text-right font-semibold dark:border-gray-800 dark:bg-gray-950" :aria-label="'End ' + row.label"></td>
-                                    <td class="px-2 py-2" x-text="used(row) ?? '—'"></td>
                                     <td class="px-2 py-2" x-text="row.system"></td>
-                                    <td class="px-2 py-2 font-semibold" x-text="used(row) === null ? '—' : signed(diff(row))"></td>
+                                    <td class="px-2 py-2"><input :name="field(row, 'count')" x-model.number="row.count" :placeholder="row.system" type="number" min="0" max="999999" step="1" inputmode="numeric" class="h-11 w-24 rounded-md border border-border bg-white px-2 text-right font-semibold dark:border-gray-800 dark:bg-gray-950" :aria-label="'Count ' + row.label"></td>
+                                    <td class="px-2 py-2 font-semibold" x-text="signed(diff(row))"></td>
                                     <td class="px-2 py-2"><span class="inline-block rounded-full border px-3 py-1 text-xs font-semibold" :class="tone(machineState(row).tone)" x-text="machineState(row).text"></span></td>
                                 </tr>
-                                <tr x-show="used(row) !== null && diff(row) !== 0" x-cloak>
-                                    <td colspan="8" class="px-2 pb-3">
+                                <tr x-show="diff(row) !== 0" x-cloak>
+                                    <td colspan="6" class="px-2 pb-3">
                                         <div class="grid gap-2 rounded-md border border-border bg-smoke p-3 sm:grid-cols-3 dark:border-gray-800 dark:bg-gray-950">
-                                            <label class="text-xs text-muted"><span x-text="diff(row) > 0 ? 'Why did the counter move ' + diff(row) + ' extra time(s)?' : 'Why is the counter ' + Math.abs(diff(row)) + ' lower than the job orders?'"></span>
+                                            <label class="text-xs text-muted"><span x-text="diff(row) > 0 ? 'Why did it run ' + diff(row) + ' extra time(s)? (optional)' : 'Why is it ' + Math.abs(diff(row)) + ' lower than the job orders? (optional)'"></span>
                                                 <template x-if="diff(row) > 0">
                                                     <select x-model="row.reason" class="mt-1 h-11 w-full rounded-md border border-border bg-white px-2 font-semibold dark:border-gray-800 dark:bg-gray-900" :aria-label="'Reason ' + row.label">
                                                         <option value="">Pick a reason…</option>
@@ -341,10 +327,10 @@ function zReading(state, chips) {
                                             <template x-if="diff(row) > 0 && rowReason(row)">
                                                 <input type="hidden" :name="field(row, 'non_job_cycles') + '[' + rowReason(row) + ']'" :value="diff(row)">
                                             </template>
-                                            <label x-show="diff(row) > 0 && row.reason === 'not_recorded'" class="text-xs text-muted">Job order # (required)
+                                            <label x-show="diff(row) > 0 && row.reason === 'not_recorded'" class="text-xs text-muted">Job order # (to add the cycle to it)
                                                 <input :name="field(row, 'jo_ref')" x-model="row.jo_ref" maxlength="50" placeholder="JO-0412" class="mt-1 h-11 w-full rounded-md border border-border bg-white px-3 dark:border-gray-800 dark:bg-gray-900">
                                             </label>
-                                            <label class="text-xs text-muted"><span x-text="row.reason === 'other' ? 'Explain (required)' : 'Notes (optional)'"></span>
+                                            <label class="text-xs text-muted"><span x-text="row.reason === 'other' ? 'Explain' : 'Notes (optional)'"></span>
                                                 <input :name="field(row, 'notes')" x-model="row.notes" maxlength="500" class="mt-1 h-11 w-full rounded-md border border-border bg-white px-3 dark:border-gray-800 dark:bg-gray-900">
                                             </label>
                                             <p x-show="diff(row) > 0 && row.reason === 'not_recorded' && row.jo_ref" class="text-xs text-muted sm:col-span-3" x-text="'The cycle(s) will be added to job order ' + row.jo_ref + ' so the job-order cycles stay true.'"></p>
@@ -502,7 +488,7 @@ function zReading(state, chips) {
                         <p class="text-xs text-muted" x-text="carried && bagDue > 0 ? 'All drawer cash above the float, plus the bag that was not deposited today (' + money(bagDue) + ').' : 'All drawer cash above the float.'"></p>
                         <p class="mt-1 text-xs text-muted">Write this amount and today's date on the bag, seal it, and lock it in the safe. Tomorrow the attendant deposits it and enters the slip in Step 5.</p>
                     </div>
-                    <label class="block text-sm font-medium"><span x-text="remarksRequired() ? 'Explain the over/short (required)' : 'Remarks (optional)'"></span>
+                    <label class="block text-sm font-medium"><span x-text="missed ? 'Explain the missed day (required)' : off() ? 'Explain the over/short (optional)' : 'Remarks (optional)'"></span>
                         <textarea name="remarks" x-model="remarks" rows="3" maxlength="1000" class="mt-1 w-full rounded-md border border-border bg-white px-3 py-2 text-sm dark:border-gray-800 dark:bg-gray-950"></textarea>
                     </label>
                     @if($editing)
@@ -519,7 +505,7 @@ function zReading(state, chips) {
             </div>
             @unless($readOnly)
                 <div class="mt-4 flex flex-col gap-2 border-t border-border pt-3 sm:flex-row sm:items-center sm:justify-between dark:border-gray-800">
-                    <p class="text-sm text-muted" x-text="stillNeeded().length ? 'Still needed: ' + stillNeeded().join(', ') + '.' : (off() ? 'Saving with an over/short. The owner will be notified.' : 'Everything matches. Ready to close.')"></p>
+                    <p class="text-sm text-muted" x-text="stillNeeded().length ? 'Still needed: ' + stillNeeded().join(', ') + '.' : (off() ? 'Saving with an over/short. The owner will be notified.' : machinesOff() ? 'Ready to close. ' + machinesOff() + ' machine(s) do not match the job orders.' : 'Everything matches. Ready to close.')"></p>
                     <button type="submit" :disabled="blocked || stillNeeded().length > 0" class="inline-flex h-11 items-center justify-center gap-2 rounded-md px-6 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50" :class="off() ? 'bg-red-700' : 'bg-primary'">
                         <span x-text="off() ? 'Save with over/short' : 'Save Z-Reading'"></span>
                     </button>

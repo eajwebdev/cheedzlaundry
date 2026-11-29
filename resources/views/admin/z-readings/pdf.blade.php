@@ -217,9 +217,9 @@
                 @endphp
                 <table class="machine">
                     <tr><th colspan="2">Wash {{ $machine }}</th></tr>
-                    <tr><td>Wash Beginning</td><td class="right">{{ $counter['beginning'] ?? '' }}</td></tr>
-                    <tr><td>Wash Ending</td><td class="right">{{ $counter['ending'] ?? '' }}</td></tr>
-                    <tr class="blue"><td>Physical Counter Cycles</td><td class="right">{{ $counter['total'] ?? $systemCycles }}</td></tr>
+                    @isset($counter['beginning'])<tr><td>Wash Beginning</td><td class="right">{{ $counter['beginning'] }}</td></tr>@endisset
+                    @isset($counter['ending'])<tr><td>Wash Ending</td><td class="right">{{ $counter['ending'] }}</td></tr>@endisset
+                    <tr class="blue"><td>Machine Count</td><td class="right">{{ $counter['total'] ?? $systemCycles }}</td></tr>
                     <tr><td>Job-order Cycles</td><td class="right">{{ $systemCycles }}</td></tr>
                     <tr><td>Documented Non-job</td><td class="right">{{ $nonJobTotal }}</td></tr>
                     <tr class="{{ $unexplained === 0 ? '' : 'yellow' }}"><td>Unexplained Difference</td><td class="right">{{ $unexplained }}</td></tr>
@@ -240,9 +240,9 @@
                 @endphp
                 <table class="machine">
                     <tr><th colspan="2">Dry {{ $machine }}</th></tr>
-                    <tr><td>Dry Beginning</td><td class="right">{{ $counter['beginning'] ?? '' }}</td></tr>
-                    <tr><td>Dry Ending</td><td class="right">{{ $counter['ending'] ?? '' }}</td></tr>
-                    <tr class="blue"><td>Physical Counter Cycles</td><td class="right">{{ $counter['total'] ?? $systemCycles }}</td></tr>
+                    @isset($counter['beginning'])<tr><td>Dry Beginning</td><td class="right">{{ $counter['beginning'] }}</td></tr>@endisset
+                    @isset($counter['ending'])<tr><td>Dry Ending</td><td class="right">{{ $counter['ending'] }}</td></tr>@endisset
+                    <tr class="blue"><td>Machine Count</td><td class="right">{{ $counter['total'] ?? $systemCycles }}</td></tr>
                     <tr><td>Job-order Cycles</td><td class="right">{{ $systemCycles }}</td></tr>
                     <tr><td>Documented Non-job</td><td class="right">{{ $nonJobTotal }}</td></tr>
                     <tr class="{{ $unexplained === 0 ? '' : 'yellow' }}"><td>Unexplained Difference</td><td class="right">{{ $unexplained }}</td></tr>
@@ -256,9 +256,9 @@
 </table>
 
 <table style="margin-top:5px;">
-    <tr class="total"><td>Physical Dry Cycles</td><td class="right">{{ number_format((int) collect($reading->machine_counters)->sum(fn ($counter) => data_get($counter, 'dry.total', 0))) }}</td></tr>
+    <tr class="total"><td>Machine Count (Dry)</td><td class="right">{{ number_format((int) collect($reading->machine_counters)->sum(fn ($counter) => data_get($counter, 'dry.total', 0))) }}</td></tr>
     <tr><td>Dry Job-order / Non-job / Unexplained</td><td class="right">{{ number_format((int) collect($reading->machine_counters)->sum(fn ($counter) => data_get($counter, 'dry.system_cycles', 0))) }} / {{ number_format((int) collect($reading->machine_counters)->sum(fn ($counter) => data_get($counter, 'dry.non_job_total', 0))) }} / {{ number_format((int) collect($reading->machine_counters)->sum(fn ($counter) => data_get($counter, 'dry.unexplained_cycles', 0))) }}</td></tr>
-    <tr class="total"><td>Physical Wash Cycles</td><td class="right">{{ number_format((int) collect($reading->machine_counters)->sum(fn ($counter) => data_get($counter, 'wash.total', 0))) }}</td></tr>
+    <tr class="total"><td>Machine Count (Wash)</td><td class="right">{{ number_format((int) collect($reading->machine_counters)->sum(fn ($counter) => data_get($counter, 'wash.total', 0))) }}</td></tr>
     <tr><td>Wash Job-order / Non-job / Unexplained</td><td class="right">{{ number_format((int) collect($reading->machine_counters)->sum(fn ($counter) => data_get($counter, 'wash.system_cycles', 0))) }} / {{ number_format((int) collect($reading->machine_counters)->sum(fn ($counter) => data_get($counter, 'wash.non_job_total', 0))) }} / {{ number_format((int) collect($reading->machine_counters)->sum(fn ($counter) => data_get($counter, 'wash.unexplained_cycles', 0))) }}</td></tr>
 </table>
 

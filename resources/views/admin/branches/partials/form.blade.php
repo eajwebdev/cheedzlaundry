@@ -50,7 +50,7 @@
 
         <div class="md:col-span-2">
             <label class="mb-1.5 block text-sm font-medium">QR Pay URL</label>
-            <input name="qr_pay_url" value="{{ old('qr_pay_url', $branch->qr_pay_url) }}" placeholder="https://your-domain.example/osmena/pay" class="h-9 w-full rounded-md border border-border bg-white px-3 text-sm dark:border-gray-700 dark:bg-gray-950">
+            <input name="qr_pay_url" value="{{ old('qr_pay_url', $branch->qr_pay_url) }}" placeholder="https://your-domain.example/pay" class="h-9 w-full rounded-md border border-border bg-white px-3 text-sm dark:border-gray-700 dark:bg-gray-950">
             <p class="mt-1 text-xs text-muted">Where this branch's customers go to pay via QR. Used for SMS.</p>
         </div>
     </div>

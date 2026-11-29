@@ -38,9 +38,7 @@ use App\Http\Controllers\PublicUploadController;
 use App\Http\Controllers\Rider\RiderController;
 use App\Http\Controllers\StaffScheduleController;
 use App\Http\Controllers\TrackingController;
-use App\Models\SystemSetting;
 use Illuminate\Support\Facades\Route;
-use Illuminate\Support\Str;
 
 /*
 |--------------------------------------------------------------------------
@@ -111,25 +109,6 @@ Route::middleware('auth:customer')->group(function () {
 Route::get('/pay', function () {
     return view('pay');
 });
-
-// Per-branch static QRPH payment pages, e.g. /osmena/pay and /pacana/pay.
-// The business name comes from settings so these pages follow any rebrand.
-Route::get('/{branch}/pay', function (string $branch) {
-    $map = [
-        'osmena' => ['image' => 'uploads/pay-osmena.png', 'label' => 'Osmeña', 'slug' => 'Osmena', 'extension' => 'png'],
-        'pacana' => ['image' => 'uploads/pay-pacana.jpg', 'label' => 'Pacana', 'slug' => 'Pacana', 'extension' => 'jpg'],
-    ];
-
-    abort_unless(isset($map[$branch]), 404);
-
-    $businessName = SystemSetting::current()->business_name ?: config('app.name');
-
-    return view('pay', [
-        'qrImage' => $map[$branch]['image'],
-        'branchName' => $businessName.' - '.$map[$branch]['label'],
-        'qrDownload' => Str::studly(Str::slug($businessName)).'-'.$map[$branch]['slug'].'-QR.'.$map[$branch]['extension'],
-    ]);
-})->where('branch', 'osmena|pacana')->name('pay.branch');
 
 Route::get('/uploads/{path}', [PublicUploadController::class, 'show'])
     ->where('path', '.*')

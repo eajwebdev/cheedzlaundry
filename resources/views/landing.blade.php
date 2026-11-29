@@ -1,6 +1,6 @@
 @extends('layouts.public')
 
-@section('page_title', 'Pickup & delivery in Kabankalan City')
+@section('page_title', $appOnlineBooking ? 'Pickup & delivery in Kabankalan City' : 'Laundry shop in Kabankalan City')
 
 @php
     $businessName = $appBusinessName ?: config('app.name');
@@ -32,6 +32,7 @@
 
     <div class="mx-auto grid max-w-7xl items-center gap-10 px-4 pt-10 pb-28 sm:gap-14 sm:px-6 sm:pt-14 sm:pb-36 lg:grid-cols-[1.05fr_0.95fr] lg:gap-16 lg:px-8 lg:pt-16 lg:pb-44">
         <div>
+            @if($appOnlineBooking)
             <span class="inline-flex items-center gap-2 rounded-full border border-primary/25 bg-white/70 px-3.5 py-1.5 text-[11px] font-semibold tracking-[0.16em] text-primary uppercase">
                 <span class="relative flex h-1.5 w-1.5">
                     <span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary opacity-60"></span>
@@ -39,6 +40,7 @@
                 </span>
                 Pickup &amp; delivery available
             </span>
+            @endif
 
             <h1 class="mt-5 font-display text-[2.35rem] leading-[1.08] font-extrabold tracking-tight text-[#073C68] sm:mt-6 sm:text-6xl lg:text-[4rem]">
                 Fresh, Clean,<br>
@@ -46,8 +48,13 @@
             </h1>
 
             <p class="mt-4 max-w-lg text-[15px] leading-relaxed text-[#3F5670] sm:mt-6 sm:text-[17px]">
-                Fast, affordable and hassle-free laundry services. Book a pickup in about a minute: we collect at
-                your door, wash, dry and fold, and bring everything back fresh and on time.
+                @if($appOnlineBooking)
+                    Fast, affordable and hassle-free laundry services. Book a pickup in about a minute: we collect at
+                    your door, wash, dry and fold, and bring everything back fresh and on time.
+                @else
+                    Fast, affordable and hassle-free laundry services. We wash, dry and fold, so everything is fresh
+                    and ready for you on time.
+                @endif
             </p>
 
             {{-- Wash / Dry / Fold, as on the brand board. --}}
@@ -61,12 +68,20 @@
             </ul>
 
             <div class="mt-7 flex flex-col gap-3 sm:mt-9 sm:flex-row sm:items-center">
+                @if($appOnlineBooking)
                 <a href="#book"
                    class="group inline-flex h-13 items-center justify-center gap-2.5 rounded-full bg-[#073C68] px-7 text-[15px] font-semibold text-white shadow-xl shadow-[#073C68]/25 transition hover:bg-primary hover:shadow-2xl hover:shadow-primary/30">
                     <span data-lucide="truck" class="h-4.5 w-4.5"></span>
                     Schedule a Laundry
                     <span data-lucide="arrow-right" class="h-4 w-4 transition-transform group-hover:translate-x-0.5"></span>
                 </a>
+                @elseif($contactNumber)
+                <a href="tel:{{ preg_replace('/\s+/', '', $contactNumber) }}"
+                   class="inline-flex h-13 items-center justify-center gap-2.5 rounded-full bg-[#073C68] px-7 text-[15px] font-semibold text-white shadow-xl shadow-[#073C68]/25 transition hover:bg-primary hover:shadow-2xl hover:shadow-primary/30">
+                    <span data-lucide="phone" class="h-4.5 w-4.5"></span>
+                    Call {{ $contactNumber }}
+                </a>
+                @endif
                 <a href="#track"
                    class="inline-flex h-13 items-center justify-center gap-2.5 rounded-full border border-primary/25 bg-white/80 px-6 text-[15px] font-semibold text-[#073C68] transition hover:border-primary/50 hover:bg-white">
                     <span data-lucide="search" class="h-4 w-4"></span>
@@ -84,12 +99,14 @@
 
             @php
                 // The SMS promise only appears when SMS is actually enabled.
-                $heroStats = [
-                    ['24h', 'Standard turnaround'],
-                    $settings?->free_delivery_minimum_kilos
+                $heroStats = [['24h', 'Standard turnaround']];
+
+                // Pickup and delivery is not advertised while online booking is off.
+                if ($appOnlineBooking) {
+                    $heroStats[] = $settings?->free_delivery_minimum_kilos
                         ? [rtrim(rtrim(number_format((float) $settings->free_delivery_minimum_kilos, 2), '0'), '.').' kg+', 'Free pickup & delivery']
-                        : ['Doorstep', 'Pickup & delivery'],
-                ];
+                        : ['Doorstep', 'Pickup & delivery'];
+                }
 
                 if ($settings?->sms_enabled) {
                     $heroStats[] = ['SMS', 'Updates at every step'];
@@ -164,8 +181,8 @@
             <p class="text-xs font-bold tracking-[0.3em] text-cc-brown uppercase">What We Do</p>
             <h2 class="cc-title mt-2">Wash &bull; Dry &bull; Fold &bull; Repeat</h2>
             <p class="cc-subtitle mt-1">
-                Simple laundry care designed around your schedule. Choose your service, book a pickup,
-                and let us take care of the rest.
+                Simple laundry care designed around your schedule.
+                {{ $appOnlineBooking ? 'Choose your service, book a pickup, and let us take care of the rest.' : 'Choose your service and let us take care of the rest.' }}
             </p>
         </div>
 
@@ -195,7 +212,7 @@
             <div class="cc-card px-6 py-12 text-center">
                 <span class="cc-icon-tile mx-auto h-14 w-14"><span data-lucide="tag" class="h-6 w-6"></span></span>
                 <p class="mt-5 font-bold text-cc-deep">Our service list is being updated</p>
-                <p class="cc-subtitle mx-auto mt-1.5 max-w-sm">Please call the branch to book in the meantime. Online booking will be back shortly.</p>
+                <p class="cc-subtitle mx-auto mt-1.5 max-w-sm">{{ $appOnlineBooking ? 'Please call the branch to book in the meantime. Online booking will be back shortly.' : 'Please call the branch for our services and prices.' }}</p>
             </div>
         @else
             {{-- Two columns of cards on every screen, like the POS tiles, so a
@@ -206,15 +223,17 @@
                          also uses the block form, makes Blade swallow everything
                          up to the next closing tag. --}}
                     @php $unit = $offering['unit_short'] ?: null; @endphp
-                    <a href="#book" @click="$dispatch('preselect-offering', '{{ $offering['key'] }}')"
-                       class="cc-card group relative flex min-w-0 flex-col items-start gap-2 p-3 transition hover:-translate-y-0.5 hover:border-cc-tan sm:gap-2.5 sm:p-4 lg:gap-3 lg:p-5">
+                    <{{ $appOnlineBooking ? 'a' : 'div' }} @if($appOnlineBooking) href="#book" @click="$dispatch('preselect-offering', '{{ $offering['key'] }}')" @endif
+                       class="cc-card group relative flex min-w-0 flex-col items-start gap-2 p-3 sm:gap-2.5 sm:p-4 lg:gap-3 lg:p-5 {{ $appOnlineBooking ? 'transition hover:-translate-y-0.5 hover:border-cc-tan' : '' }}">
                         <span class="cc-icon-tile h-10 w-10 rounded-xl sm:h-12 sm:w-12 lg:h-14 lg:w-14 lg:rounded-2xl">
                             <span data-lucide="{{ $offering['icon'] }}" class="h-5 w-5 sm:h-6 sm:w-6 lg:h-7 lg:w-7"></span>
                         </span>
+                        @if($appOnlineBooking)
                         {{-- Tapping adds it to the booking, POS style. --}}
                         <span class="absolute top-3 right-3 flex h-8 w-8 items-center justify-center rounded-full bg-cc-brown text-white shadow-sm transition group-hover:scale-105 sm:top-4 sm:right-4 lg:top-5 lg:right-5 lg:h-9 lg:w-9" aria-hidden="true">
                             <span data-lucide="plus" class="h-4 w-4"></span>
                         </span>
+                        @endif
                         <span class="block w-full min-w-0">
                             <span class="block text-[13px] leading-snug font-bold break-words text-cc-deep sm:text-[15px] lg:text-base">
                                 {{ $offering['name'] }}
@@ -231,7 +250,7 @@
                                 <span class="mt-1 line-clamp-3 block text-[11px] leading-snug text-cc-muted sm:text-xs sm:leading-relaxed">{{ $offering['blurb'] }}</span>
                             @endif
                         </span>
-                    </a>
+                    </{{ $appOnlineBooking ? 'a' : 'div' }}>
                 @endforeach
             </div>
 
@@ -241,6 +260,8 @@
     </div>
 </section>
 
+{{-- Booking and its three steps: hidden when online booking is off (Settings > Global). --}}
+@if($appOnlineBooking)
 {{-- ══════════════════════════════ HOW IT WORKS ══════════════════════════════ --}}
 <section id="how" class="scroll-mt-20 px-4 pt-16 sm:pt-20 lg:scroll-mt-24 lg:pt-28">
     <div class="mx-auto max-w-6xl">
@@ -268,6 +289,7 @@
 
 {{-- ══════════════════════════════ BOOKING FORM ══════════════════════════════ --}}
 @include('partials.booking-form')
+@endif
 
 {{-- ══════════════════════════════ TRACK ══════════════════════════════ --}}
 <section id="track" class="scroll-mt-20 px-4 pt-16 sm:pt-20 lg:scroll-mt-24 lg:pt-28">
@@ -348,7 +370,7 @@
             </p>
             <p class="mt-2.5 text-sm leading-relaxed text-cc-muted">
                 Rooted in {{ $settings?->business_address ?: 'Kabankalan City' }}, we&rsquo;re here to offer dependable
-                laundry care with the convenience of pickup and delivery.
+                {{ $appOnlineBooking ? 'laundry care with the convenience of pickup and delivery.' : 'laundry care.' }}
             </p>
 
             {{-- The brand's motto and its three-step promise. --}}
@@ -387,7 +409,7 @@
                         <a href="mailto:{{ $settings->business_email }}" class="font-semibold break-all hover:text-cc-brown">{{ $settings->business_email }}</a>
                     </li>
                 @endif
-                @if($pickupHours)
+                @if($appOnlineBooking && $pickupHours)
                     <li class="flex items-center gap-3">
                         <span data-lucide="time" class="h-4.5 w-4.5 shrink-0 text-cc-brown"></span>
                         {{-- The span the pickup windows cover, from Settings. --}}
@@ -423,7 +445,7 @@
                     ['shieldCheck', 'Nothing gets mixed up', 'Every booking is bagged, tagged and washed on its own.'],
                     ['scale', 'Weighed in front of you', 'Weight and total confirmed before a machine starts.'],
                     $settings?->sms_enabled
-                        ? ['sms', 'Never left guessing', 'An SMS when we collect, when it is ready and on the way.']
+                        ? ['sms', 'Never left guessing', $appOnlineBooking ? 'An SMS when we collect, when it is ready and on the way.' : 'An SMS when we receive your laundry and when it is ready.']
                         : ['phone', 'Never left guessing', 'We call ahead at every step that matters.'],
                     ['heart', 'Fabric-first care', 'Colour sorting, the right temperatures, hand-finished folds.'],
                 ] as [$icon, $title, $body])

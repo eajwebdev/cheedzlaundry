@@ -10,7 +10,8 @@
         vatEnabled: @js($settings->vat_enabled),
         smsEnabled: @js(old('sms_enabled', $settings->sms_enabled ?? $branchSetting->sms_enabled)),
         smsProvider: @js(old('sms_provider', $settings->sms_provider ?? $branchSetting->sms_provider ?: 'unisms')),
-        darkDefault: @js($settings->dark_mode_default)
+        darkDefault: @js($settings->dark_mode_default),
+        onlineBooking: @js((bool) old('online_booking_enabled', $settings->acceptsOnlineBooking()))
     }"
     class="space-y-4"
 >
@@ -164,10 +165,17 @@
                         </div>
                     </div>
 
-                    {{-- The weight promises printed on the public booking pages. --}}
+                    {{-- Booking on the public site, and the weight promises printed there. --}}
                     <div class="lg:col-span-2 rounded-md border border-border p-3 dark:border-gray-700">
                         <p class="text-sm font-medium">Online Booking</p>
-                        <p class="mt-0.5 text-xs text-muted">Shown to customers on the landing page and booking form. Leave blank to hide the line.</p>
+                        <input type="hidden" name="online_booking_enabled" value="0">
+                        <label class="mt-3 flex items-center gap-3">
+                            <input type="checkbox" name="online_booking_enabled" value="1" x-model="onlineBooking" class="rounded border-border text-primary">
+                            <span class="text-sm font-medium">Allow online booking</span>
+                        </label>
+                        <p class="mt-1 text-xs text-muted" x-text="onlineBooking ? 'Customers can book a pickup on the landing page.' : 'Off: the booking form, every Book button and the pickup & delivery lines are hidden, and new online bookings are refused. Staff can still book pickups, and customers can still track theirs.'"></p>
+                        @error('online_booking_enabled') <p class="text-red-500 text-sm mt-1">{{ $message }}</p> @enderror
+                        <p class="mt-4 text-xs text-muted">Shown to customers on the landing page and booking form. Leave blank to hide the line.</p>
                         <div class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
                             <div>
                                 <label class="block text-sm font-medium mb-2">Minimum kg per pickup</label>

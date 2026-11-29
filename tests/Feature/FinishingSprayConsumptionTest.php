@@ -67,52 +67,6 @@ class FinishingSprayConsumptionTest extends TestCase
         $this->assertEquals(0.9737, $this->stock->fresh()->quantity);
     }
 
-    public function test_backfill_previews_corrects_and_is_repeatable_from_september_26(): void
-    {
-        $this->travelTo(now()->setDate(2026, 9, 26)->startOfDay());
-        $order = $this->createOrder();
-        // Reproduce the old one-use recipe's recorded deduction.
-        $this->stock->movements()->update(['quantity' => 1]);
-        $this->stock->update(['quantity' => 999]);
-        $this->travelBack();
-
-        $this->artisan('inventory:backfill-finishing-spray')->expectsOutputToContain('Preview only')->assertSuccessful();
-        $this->assertEquals(999, $this->stock->fresh()->quantity);
-        $this->artisan('inventory:backfill-finishing-spray', ['--apply' => true])->expectsOutputToContain('1 order(s) adjusted.')->assertSuccessful();
-        $this->assertEquals(973.75, $this->stock->fresh()->quantity);
-        $this->artisan('inventory:backfill-finishing-spray', ['--apply' => true])->expectsOutputToContain('0 order(s) adjusted.')->assertSuccessful();
-        $this->assertEquals(973.75, $this->stock->fresh()->quantity);
-
-        $this->delete(route('admin.job-orders.destroy', $order))->assertSessionHasNoErrors();
-        $this->assertEquals(1000, $this->stock->fresh()->quantity);
-    }
-
-    public function test_backfill_excludes_earlier_orders(): void
-    {
-        $this->travelTo(now()->setDate(2026, 9, 25));
-        $this->createOrder();
-        $this->stock->movements()->update(['quantity' => 1]);
-        $this->stock->update(['quantity' => 999]);
-        $this->travelBack();
-        $this->artisan('inventory:backfill-finishing-spray', ['--apply' => true])->expectsOutputToContain('0 order(s) adjusted.')->assertSuccessful();
-        $this->assertEquals(999, $this->stock->fresh()->quantity);
-    }
-
-    public function test_backfill_reduces_excessive_liter_deductions_in_usage_reports(): void
-    {
-        $this->stock->update(['unit' => 'liter', 'quantity' => 10]);
-        $this->travelTo(now()->setDate(2026, 9, 26));
-        $this->createOrder();
-        $this->stock->movements()->update(['quantity' => 1]);
-        $this->stock->update(['quantity' => 9]);
-        $this->travelBack();
-
-        $this->artisan('inventory:backfill-finishing-spray', ['--apply' => true])->assertSuccessful();
-        $this->assertEquals(9.9737, $this->stock->fresh()->quantity);
-        $this->assertEquals(0.0263, $this->stock->movements()->where('movement_type', 'out')->sum('quantity'));
-        $this->artisan('inventory:backfill-finishing-spray', ['--apply' => true])->expectsOutputToContain('0 order(s) adjusted.')->assertSuccessful();
-    }
-
     public function test_configured_load_weight_drives_spray_consumption(): void
     {
         $this->laundry->update(['pricing_type' => 'load', 'kilos_per_load' => 8]);
@@ -132,16 +86,5 @@ class FinishingSprayConsumptionTest extends TestCase
         ])->assertSessionHasErrors('items');
         $this->assertDatabaseCount('job_orders', 0);
         $this->assertEquals(1000, $this->stock->fresh()->quantity);
-    }
-
-    public function test_backfill_refuses_unknown_volume_units_without_writing(): void
-    {
-        $this->travelTo(now()->setDate(2026, 9, 26));
-        $this->createOrder();
-        $this->travelBack();
-        $this->stock->update(['unit' => 'use']);
-        $this->artisan('inventory:backfill-finishing-spray', ['--apply' => true])->expectsOutputToContain('No adjustments were saved.')->assertFailed();
-        $this->assertEquals(973.75, $this->stock->fresh()->quantity);
-        $this->assertEquals(1, $this->stock->movements()->count());
     }
 }

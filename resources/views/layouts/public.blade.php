@@ -16,14 +16,15 @@
     $overlayHeader = $__env->hasSection('overlay_header');
 
     $landingUrl = route('landing');
-    $publicMenu = [
+    // Nothing points at booking while it is turned off in Settings.
+    $publicMenu = array_filter([
         [$landingUrl, 'home', 'Home'],
-        [$landingUrl.'#book', 'truck', 'Book a Pickup'],
+        $appOnlineBooking ? [$landingUrl.'#book', 'truck', 'Book a Pickup'] : null,
         [$landingUrl.'#track', 'search', 'Track My Laundry'],
         [$landingUrl.'#services', 'shirt', 'Our Services'],
-        [$landingUrl.'#how', 'laundry', 'How It Works'],
+        $appOnlineBooking ? [$landingUrl.'#how', 'laundry', 'How It Works'] : null,
         [$landingUrl.'#about', 'info', 'About & Contact'],
-    ];
+    ]);
 
     // The Cheedz bubbles-and-waves artwork (public/brand), in its soft variant:
     // it stays fixed behind every page as you scroll, so its waves keep to the
@@ -41,8 +42,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#EAF6FD">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <meta name="description" content="@yield('meta_description', $publicBusinessName . ' - Wash, Dry, Fold. ' . rtrim($appTagline, '.') . '. Pickup and delivery in Kabankalan City.')">
-    <title>@yield('page_title', 'Laundry pickup & delivery') &middot; {{ $publicBusinessName }}</title>
+    <meta name="description" content="@yield('meta_description', $publicBusinessName . ' - Wash, Dry, Fold. ' . rtrim($appTagline, '.') . ($appOnlineBooking ? '. Pickup and delivery in Kabankalan City.' : '. Laundry shop in Kabankalan City.'))">
+    <title>@yield('page_title', $appOnlineBooking ? 'Laundry pickup & delivery' : 'Laundry shop') &middot; {{ $publicBusinessName }}</title>
     <link rel="icon" href="{{ $appBusinessLogo }}">
     <link rel="apple-touch-icon" href="{{ asset('brand/icons/icon-192.png') }}">
     @include('partials.brand-fonts')
@@ -107,12 +108,12 @@
 
             {{-- Short labels, and the less-used links only once there is room. --}}
             <nav class="hidden items-center gap-0.5 whitespace-nowrap lg:flex" aria-label="Main">
-                @foreach ([
+                @foreach (array_filter([
                     [$landingUrl.'#services', 'Services', ''],
-                    [$landingUrl.'#how', 'How It Works', ''],
+                    $appOnlineBooking ? [$landingUrl.'#how', 'How It Works', ''] : null,
                     [$landingUrl.'#track', 'Track', ''],
                     [$landingUrl.'#about', 'About', ''],
-                ] as [$href, $label, $visibility])
+                ]) as [$href, $label, $visibility])
                     <a href="{{ $href }}" class="cc-nav-link {{ $visibility }}">{{ $label }}</a>
                 @endforeach
             </nav>
@@ -142,10 +143,12 @@
                         <a href="{{ route('login') }}" class="cc-nav-link">Sign in</a>
                     @endif
 
-                    <a href="{{ $landingUrl }}#book" class="cc-btn cc-btn-sm ml-2">
-                        <span data-lucide="truck" class="h-4 w-4"></span>
-                        Book a Pickup
-                    </a>
+                    @if($appOnlineBooking)
+                        <a href="{{ $landingUrl }}#book" class="cc-btn cc-btn-sm ml-2">
+                            <span data-lucide="truck" class="h-4 w-4"></span>
+                            Book a Pickup
+                        </a>
+                    @endif
                 </div>
             </div>
         </div>
@@ -295,7 +298,9 @@
 
             <nav class="mt-6 flex flex-wrap justify-center gap-x-5 gap-y-2 text-sm font-bold text-cc-deep" aria-label="Footer">
                 <a href="{{ $landingUrl }}#services" class="hover:text-cc-brown">Services</a>
-                <a href="{{ $landingUrl }}#book" class="hover:text-cc-brown">Book a Pickup</a>
+                @if($appOnlineBooking)
+                    <a href="{{ $landingUrl }}#book" class="hover:text-cc-brown">Book a Pickup</a>
+                @endif
                 <a href="{{ $landingUrl }}#track" class="hover:text-cc-brown">Track My Laundry</a>
                 @if($publicCustomer)
                     <a href="{{ route('customer.bookings.index') }}" class="hover:text-cc-brown">My bookings</a>
@@ -318,10 +323,12 @@
                     </li>
                 @endif
                 {{-- The span the pickup windows cover, from Settings > Branch. --}}
-                <li class="flex items-center gap-2">
-                    <span data-lucide="time" class="h-4 w-4 text-cc-brown"></span>
-                    Pickups daily, {{ \App\Support\Booking::pickupHoursLabel() }}
-                </li>
+                @if($appOnlineBooking)
+                    <li class="flex items-center gap-2">
+                        <span data-lucide="time" class="h-4 w-4 text-cc-brown"></span>
+                        Pickups daily, {{ \App\Support\Booking::pickupHoursLabel() }}
+                    </li>
+                @endif
                 @if($appSettings?->facebook_url)
                     <li class="flex items-center gap-2">
                         <span data-lucide="message-circle" class="h-4 w-4 text-cc-brown"></span>

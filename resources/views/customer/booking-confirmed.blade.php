@@ -145,10 +145,12 @@
                 @endif
 
                 <div class="flex flex-wrap items-center justify-center gap-x-6 gap-y-1 pt-1 text-sm font-bold">
-                    <a href="{{ route('landing') }}#book" class="inline-flex min-h-11 items-center gap-1.5 text-cc-brown hover:underline">
-                        <span data-lucide="plus" class="h-4 w-4"></span>
-                        Book another
-                    </a>
+                    @if($appOnlineBooking)
+                        <a href="{{ route('landing') }}#book" class="inline-flex min-h-11 items-center gap-1.5 text-cc-brown hover:underline">
+                            <span data-lucide="plus" class="h-4 w-4"></span>
+                            Book another
+                        </a>
+                    @endif
 
                     @if($isOwner && $pickupRequest->isCancellable())
                         <form method="POST" action="{{ route('customer.bookings.cancel', $pickupRequest) }}"

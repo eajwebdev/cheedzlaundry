@@ -133,6 +133,8 @@ class SystemSettingController extends Controller
                 'vat_rate' => ['nullable', 'numeric', 'min:0', 'max:100'],
                 'primary_color' => ['required', 'string', 'max:20'],
                 'dark_mode_default' => ['nullable', 'boolean'],
+                // Left out entirely (an older form, a script), the saved choice stays.
+                'online_booking_enabled' => ['sometimes', 'required', 'boolean'],
                 'booking_minimum_kilos' => ['nullable', 'numeric', 'min:0', 'max:100'],
                 'free_delivery_minimum_kilos' => ['nullable', 'numeric', 'min:0', 'max:100'],
             ]);
