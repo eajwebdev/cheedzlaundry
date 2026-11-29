@@ -20,10 +20,6 @@
         .blank-row td { height:8px; }
         .section-title { background:#f2f2f2; font-size:7px; font-weight:bold; text-align:center; }
         .no-border { border:0; padding:0; vertical-align:top; }
-        .page-break { page-break-before:always; }
-        .machine { margin-bottom:6px; }
-        .machine th { font-size:7px; }
-        .machine td:first-child { font-weight:bold; width:66%; }
         .signature { border-top:1px solid #111; margin-top:24px; padding-top:3px; text-align:center; }
         .muted { color:#555; }
     </style>
@@ -39,7 +35,7 @@
     $machineCycles = collect($details['machine_cycles'] ?? []);
     $machineCounters = collect($reading->machine_counters ?? []);
     $machineCount = max(1, (int) $reading->branch?->machine_count, (int) $machineCounters->keys()->max(), (int) $machineCycles->max('machine_number'));
-    $minimumRows = 30;
+    $minimumRows = 10;
     $money = fn ($value) => number_format((float) $value, 2);
     $columns = collect($details['sales_columns'] ?? [])
         ->filter()
@@ -201,70 +197,60 @@
     </tr>
 </table>
 
-<div class="page-break"></div>
-<div class="title" style="margin-bottom:6px;">MACHINE COUNTERS AND DETAILED CLOSING</div>
+@php
+    // The consolidated report shares this view and adds up days, so it has no reasons.
+    $nonJobCycleReasons ??= [];
+    $counterFaultReasons ??= [];
+    $machineRows =collect(range(1, $machineCount))->map(function ($machine) use ($reading, $machineCycles, $nonJobCycleReasons, $counterFaultReasons) {
+        $cells = [];
+        $notes = [];
+        foreach (['wash', 'dry'] as $type) {
+            $counter = (array) data_get($reading->machine_counters, $machine.'.'.$type, []);
+            $system = (int) ($counter['system_cycles'] ?? $machineCycles->where('machine_number', $machine)->where('cycle_type', $type)->sum('cycle_count'));
+            $count = (int) ($counter['total'] ?? $system);
+            $nonJob = (int) ($counter['non_job_total'] ?? 0);
+            $cells[$type] = ['count' => $count, 'system' => $system, 'non_job' => $nonJob, 'unexplained' => (int) ($counter['unexplained_cycles'] ?? ($count - $system - $nonJob))];
+            $reason = collect($counter['non_job_cycles'] ?? [])->filter(fn ($times) => (int) $times > 0)->map(fn ($times, $key) => ($nonJobCycleReasons[$key] ?? str($key)->replace('_', ' ')->title()).': '.$times)->implode(', ')
+                ?: ($counterFaultReasons[$counter['fault'] ?? ''] ?? '');
+            $parts = array_filter([
+                // Readings saved before counts replaced the machine's own Start and End.
+                isset($counter['beginning'], $counter['ending']) ? $counter['beginning'].' to '.$counter['ending'] : null,
+                $reason.(filled($counter['jo_ref'] ?? null) ? ' (JO '.$counter['jo_ref'].')' : ''),
+                $counter['notes'] ?? null,
+            ], 'filled');
+            if ($parts) {
+                $notes[] = ucfirst($type).' — '.implode('; ', $parts);
+            }
+        }
 
-<table>
-    <tr>
-        <td class="no-border" style="width:50%; padding-right:6px;">
-            @for($machine = 1; $machine <= $machineCount; $machine++)
-                @php
-                    $counter = data_get($reading->machine_counters, $machine.'.wash', []);
-                    $systemCycles = (int) ($counter['system_cycles'] ?? $machineCycles->where('machine_number', $machine)->where('cycle_type', 'wash')->sum('cycle_count'));
-                    $nonJobTotal = (int) ($counter['non_job_total'] ?? 0);
-                    $unexplained = (int) ($counter['unexplained_cycles'] ?? (($counter['total'] ?? $systemCycles) - $systemCycles - $nonJobTotal));
-                    $reasonSummary = collect($counter['non_job_cycles'] ?? [])->filter(fn ($count) => (int) $count > 0)->map(fn ($count, $reason) => ($nonJobCycleReasons[$reason] ?? str($reason)->replace('_', ' ')->title()).': '.$count)->implode(', ') ?: ($counterFaultReasons[$counter['fault'] ?? ''] ?? '');
-                @endphp
-                <table class="machine">
-                    <tr><th colspan="2">Wash {{ $machine }}</th></tr>
-                    @isset($counter['beginning'])<tr><td>Wash Beginning</td><td class="right">{{ $counter['beginning'] }}</td></tr>@endisset
-                    @isset($counter['ending'])<tr><td>Wash Ending</td><td class="right">{{ $counter['ending'] }}</td></tr>@endisset
-                    <tr class="blue"><td>Machine Count</td><td class="right">{{ $counter['total'] ?? $systemCycles }}</td></tr>
-                    <tr><td>Job-order Cycles</td><td class="right">{{ $systemCycles }}</td></tr>
-                    <tr><td>Documented Non-job</td><td class="right">{{ $nonJobTotal }}</td></tr>
-                    <tr class="{{ $unexplained === 0 ? '' : 'yellow' }}"><td>Unexplained Difference</td><td class="right">{{ $unexplained }}</td></tr>
-                    @if($reasonSummary || filled($counter['notes'] ?? null))
-                        <tr><td colspan="2"><strong>Reason:</strong> {{ $reasonSummary ?: 'See notes' }}{{ filled($counter['jo_ref'] ?? null) ? ' (JO '.$counter['jo_ref'].')' : '' }}{{ filled($counter['notes'] ?? null) ? ' — '.$counter['notes'] : '' }}</td></tr>
-                    @endif
-                </table>
-            @endfor
-        </td>
-        <td class="no-border" style="width:50%; padding-left:6px;">
-            @for($machine = 1; $machine <= $machineCount; $machine++)
-                @php
-                    $counter = data_get($reading->machine_counters, $machine.'.dry', []);
-                    $systemCycles = (int) ($counter['system_cycles'] ?? $machineCycles->where('machine_number', $machine)->where('cycle_type', 'dry')->sum('cycle_count'));
-                    $nonJobTotal = (int) ($counter['non_job_total'] ?? 0);
-                    $unexplained = (int) ($counter['unexplained_cycles'] ?? (($counter['total'] ?? $systemCycles) - $systemCycles - $nonJobTotal));
-                    $reasonSummary = collect($counter['non_job_cycles'] ?? [])->filter(fn ($count) => (int) $count > 0)->map(fn ($count, $reason) => ($nonJobCycleReasons[$reason] ?? str($reason)->replace('_', ' ')->title()).': '.$count)->implode(', ') ?: ($counterFaultReasons[$counter['fault'] ?? ''] ?? '');
-                @endphp
-                <table class="machine">
-                    <tr><th colspan="2">Dry {{ $machine }}</th></tr>
-                    @isset($counter['beginning'])<tr><td>Dry Beginning</td><td class="right">{{ $counter['beginning'] }}</td></tr>@endisset
-                    @isset($counter['ending'])<tr><td>Dry Ending</td><td class="right">{{ $counter['ending'] }}</td></tr>@endisset
-                    <tr class="blue"><td>Machine Count</td><td class="right">{{ $counter['total'] ?? $systemCycles }}</td></tr>
-                    <tr><td>Job-order Cycles</td><td class="right">{{ $systemCycles }}</td></tr>
-                    <tr><td>Documented Non-job</td><td class="right">{{ $nonJobTotal }}</td></tr>
-                    <tr class="{{ $unexplained === 0 ? '' : 'yellow' }}"><td>Unexplained Difference</td><td class="right">{{ $unexplained }}</td></tr>
-                    @if($reasonSummary || filled($counter['notes'] ?? null))
-                        <tr><td colspan="2"><strong>Reason:</strong> {{ $reasonSummary ?: 'See notes' }}{{ filled($counter['jo_ref'] ?? null) ? ' (JO '.$counter['jo_ref'].')' : '' }}{{ filled($counter['notes'] ?? null) ? ' — '.$counter['notes'] : '' }}</td></tr>
-                    @endif
-                </table>
-            @endfor
-        </td>
+        return ['machine' => $machine, 'cells' => $cells, 'notes' => implode(' · ', $notes)];
+    });
+@endphp
+<table style="margin-top:5px;">
+    <tr><th rowspan="2" style="width:6%;">Machine</th><th colspan="4">Wash</th><th colspan="4">Dry</th><th rowspan="2" style="width:34%;">Reason / Notes</th></tr>
+    <tr>@foreach(['wash', 'dry'] as $type)<th>Count</th><th>Job Orders</th><th>Non-job</th><th>Unexplained</th>@endforeach</tr>
+    @foreach($machineRows as $row)
+        <tr>
+            <td class="center">{{ $row['machine'] }}</td>
+            @foreach($row['cells'] as $cell)
+                <td class="right blue">{{ $cell['count'] }}</td><td class="right">{{ $cell['system'] }}</td><td class="right">{{ $cell['non_job'] }}</td><td class="right {{ $cell['unexplained'] === 0 ? '' : 'yellow' }}">{{ $cell['unexplained'] }}</td>
+            @endforeach
+            <td>{{ $row['notes'] }}</td>
+        </tr>
+    @endforeach
+    <tr class="total">
+        <td class="center">Total</td>
+        @foreach(['wash', 'dry'] as $type)
+            @foreach(['count', 'system', 'non_job', 'unexplained'] as $key)<td class="right">{{ number_format($machineRows->sum('cells.'.$type.'.'.$key)) }}</td>@endforeach
+        @endforeach
+        <td></td>
     </tr>
 </table>
 
+<div style="page-break-inside:avoid;">
 <table style="margin-top:5px;">
-    <tr class="total"><td>Machine Count (Dry)</td><td class="right">{{ number_format((int) collect($reading->machine_counters)->sum(fn ($counter) => data_get($counter, 'dry.total', 0))) }}</td></tr>
-    <tr><td>Dry Job-order / Non-job / Unexplained</td><td class="right">{{ number_format((int) collect($reading->machine_counters)->sum(fn ($counter) => data_get($counter, 'dry.system_cycles', 0))) }} / {{ number_format((int) collect($reading->machine_counters)->sum(fn ($counter) => data_get($counter, 'dry.non_job_total', 0))) }} / {{ number_format((int) collect($reading->machine_counters)->sum(fn ($counter) => data_get($counter, 'dry.unexplained_cycles', 0))) }}</td></tr>
-    <tr class="total"><td>Machine Count (Wash)</td><td class="right">{{ number_format((int) collect($reading->machine_counters)->sum(fn ($counter) => data_get($counter, 'wash.total', 0))) }}</td></tr>
-    <tr><td>Wash Job-order / Non-job / Unexplained</td><td class="right">{{ number_format((int) collect($reading->machine_counters)->sum(fn ($counter) => data_get($counter, 'wash.system_cycles', 0))) }} / {{ number_format((int) collect($reading->machine_counters)->sum(fn ($counter) => data_get($counter, 'wash.non_job_total', 0))) }} / {{ number_format((int) collect($reading->machine_counters)->sum(fn ($counter) => data_get($counter, 'wash.unexplained_cycles', 0))) }}</td></tr>
-</table>
-
-<table style="margin-top:8px;">
     <tr>
-        <td class="no-border" style="width:58%; padding-right:6px;">
+        <td class="no-border" style="width:37%; padding-right:5px;">
             <table>
                 <tr><th colspan="6">Detailed Expenses</th></tr>
                 <tr><th>Expense</th><th>Category</th><th>Payment</th><th>Paid From</th><th>Reference / Remarks</th><th>Amount</th></tr>
@@ -276,7 +262,7 @@
                 <tr class="total"><td colspan="5">Total Expenses</td><td class="right">{{ $money($totalExpenses) }}</td></tr>
             </table>
         </td>
-        <td class="no-border" style="width:42%; padding-left:6px;">
+        <td class="no-border" style="width:20%; padding-right:5px;">
             <table>
                 <tr><th colspan="3">Cash Count</th></tr>
                 <tr><th>Denomination</th><th>Qty</th><th>Amount</th></tr>
@@ -288,12 +274,14 @@
                 @endforeach
                 <tr class="total"><td colspan="2">You counted</td><td class="right">{{ $money($reading->actual_cash_amount) }}</td></tr>
             </table>
+        </td>
+        <td class="no-border" style="width:43%;">
             @if($reading->status)
                 @php
                     $diffText = fn ($diff) => abs((float) $diff) < 0.005 ? 'Balanced' : (((float) $diff > 0 ? 'Over ' : 'Short ').$money(abs((float) $diff)));
                     $machineOff = collect($reading->machine_counters ?? [])->flatMap(fn ($types) => array_values($types))->whereNotIn('reconciliation_status', ['matched', 'explained'])->count();
                 @endphp
-                <table style="margin-top:4px;">
+                <table>
                     <tr><th colspan="3">Closing steps — {{ $reading->status === 'balanced' ? 'BALANCED' : 'WITH OVER/SHORT' }}</th></tr>
                     <tr><td>1 Sales</td><td colspan="2" class="right">{{ $money($details['daily_total_sales']) }}</td></tr>
                     <tr><td>2 Machines</td><td colspan="2" class="right">{{ $machineOff ? $machineOff.' machine(s) off' : 'All machines OK' }}{{ $reading->machines_checked === null ? '' : ($reading->machines_checked ? ' · Checked on machines' : ' · Not checked on machines') }}</td></tr>
@@ -305,7 +293,7 @@
                     <tr><td>Closed by</td><td colspan="2" class="right">{{ $reading->closer?->name ?? $reading->signature_name }} · {{ $reading->closed_at?->format('M d, Y h:i A') }}</td></tr>
                 </table>
             @else
-                <table style="margin-top:4px;">
+                <table>
                     <tr><td colspan="2">Expected Cash Drawer</td><td class="right">{{ $money($reading->expected_cash_drawer_amount) }}</td></tr>
                     <tr><td colspan="2">Expected GCash</td><td class="right">{{ $money($reading->expected_gcash_amount) }}</td></tr>
                     <tr><td colspan="2">Actual GCash</td><td class="right">{{ $money($reading->actual_gcash_amount) }}</td></tr>
@@ -321,7 +309,7 @@
 </table>
 
 @if(filled($reading->remarks))
-    <table style="margin-top:14px;">
+    <table style="margin-top:5px;">
         <tr>
             <td class="no-border" style="padding:0;">
                 <strong>Remarks:</strong> {{ $reading->remarks }}
@@ -330,12 +318,13 @@
     </table>
 @endif
 
-<table style="margin-top:28px;">
+<table style="margin-top:6px;">
     <tr>
         <td class="no-border" style="width:33%; padding:0 18px;"><div class="signature">{{ $reading->signature_name }}<br><span class="muted">Prepared by</span></div></td>
         <td class="no-border" style="width:33%; padding:0 18px;"><div class="signature">{{ collect($signatories['branch_manager'] ?? [])->first() }}<br><span class="muted">Checked by</span></div></td>
         <td class="no-border" style="width:33%; padding:0 18px;"><div class="signature">&nbsp;<br><span class="muted">Approved by</span></div></td>
     </tr>
 </table>
+</div>
 </body>
 </html>
