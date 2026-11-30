@@ -14,6 +14,8 @@ class DefaultInventoryItems
             ['name' => 'Fabric Conditioner', 'sku' => 'SUP-CONDITIONER', 'unit' => 'liter', 'quantity' => 80, 'reorder_level' => 15, 'unit_cost' => 95],
             ['name' => 'Downy Mystique Fabric Conditioner', 'sku' => 'SUP-FABCON-MYSTIQUE', 'unit' => 'sachet', 'quantity' => 0, 'reorder_level' => 10, 'unit_cost' => 0],
             ['name' => 'Downy Sunrise Fabric Conditioner', 'sku' => 'SUP-FABCON-SUNRISE', 'unit' => 'sachet', 'quantity' => 0, 'reorder_level' => 10, 'unit_cost' => 0],
+            ['name' => 'Downy Antibac Fabric Conditioner', 'sku' => 'SUP-FABCON-ANTIBAC', 'unit' => 'sachet', 'quantity' => 0, 'reorder_level' => 10, 'unit_cost' => 0],
+            ['name' => 'Surf Fabric Conditioner', 'sku' => 'SUP-FABCON-SURF', 'unit' => 'sachet', 'quantity' => 0, 'reorder_level' => 10, 'unit_cost' => 0],
             ['name' => 'Vinegar', 'sku' => 'SUP-VINEGAR', 'unit' => 'ml', 'quantity' => 0, 'reorder_level' => 500, 'unit_cost' => 0],
             ['name' => 'Finishing Spray', 'sku' => 'SUP-FINISHING-SPRAY', 'unit' => 'ml', 'quantity' => 0, 'reorder_level' => 10, 'unit_cost' => 0],
             ['name' => 'Bleach', 'sku' => 'SUP-BLEACH', 'unit' => 'liter', 'quantity' => 30, 'reorder_level' => 8, 'unit_cost' => 70],

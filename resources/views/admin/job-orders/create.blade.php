@@ -934,6 +934,10 @@ function posPage(branches, processingBranches, services, customers, serviceCateg
             this.$watch('items', () => this.syncPresetFabcon());
             this.syncPresetFabcon();
 
+            // Regular + a detergent + a fabcon reads as Full Service in the cart.
+            this.$watch('items', () => this.syncFullService());
+            this.syncFullService();
+
             this.$watch('branchId', () => {
                 if (this.isEditing) {
                     return;
@@ -1195,6 +1199,7 @@ function posPage(branches, processingBranches, services, customers, serviceCateg
             return [
                 { key: 'detergent', label: 'Detergent' },
                 { key: 'fabcon', label: 'Fabric conditioner' },
+                { key: 'bleach', label: 'Bleach' },
                 { key: 'vinegar', label: 'Smelly laundry' },
                 { key: 'extras', label: 'Extras' },
             ]
@@ -1264,8 +1269,35 @@ function posPage(branches, processingBranches, services, customers, serviceCateg
             const name = String(service.name || '').toLowerCase();
             if (category === 'vinegar' || /vinegar/.test(name)) return 'vinegar';
             if (category === 'fabcon' || /fabcon|fabric|conditioner|downy|comfort/.test(name)) return 'fabcon';
-            if (category === 'detergent' || /detergent|ariel|tide|surf|breeze|champion/.test(name)) return 'detergent';
+            if (category === 'detergent' || /detergent|ariel|tide|surf|breeze|champion|wings|calla/.test(name)) return 'detergent';
+            if (category === 'bleach' || /bleach|zonrox/.test(name)) return 'bleach';
             return 'extras';
+        },
+        /** "Regular Laundry" -> "Full Service Laundry"; mirrors App\Support\FullService::rename. */
+        fullServiceName(name) {
+            return String(name || '').replace(/\bregular(\s+service)?\b/i, 'Full Service').trim();
+        },
+        /** A detergent and a fabcon both in the cart make the Regular lines Full Service. */
+        get isFullService() {
+            const kinds = this.items
+                .filter(item => item.type !== 'preset')
+                .map(item => this.serviceById(item.id))
+                .filter(service => service && this.isAddon(service))
+                .map(service => this.addonKind(service));
+            return kinds.includes('detergent') && kinds.includes('fabcon');
+        },
+        syncFullService() {
+            const full = this.isFullService;
+            this.items.forEach(item => {
+                if (item.type === 'preset') return;
+                const service = this.serviceById(item.id);
+                if (!service || !/\bregular\b/i.test(service.name)) return;
+                const renamed = this.fullServiceName(service.name);
+                // Leave a description staff typed by hand alone.
+                if (![service.name, renamed].includes(item.name)) return;
+                const name = full ? renamed : service.name;
+                if (item.name !== name) item.name = name;
+            });
         },
         /** Free vinegar for smelly laundry; it replaces the fabric conditioner. */
         get vinegarService() {
@@ -1358,7 +1390,7 @@ function posPage(branches, processingBranches, services, customers, serviceCateg
             if (name.includes('dry clean'))                              return 'sparkles';
             if (name.includes('dry') || name.includes('dryer'))          return 'wind';
             if (name.includes('wash only'))                              return 'washing-machine';
-            if (name.includes('bleach') || name.includes('stain') || name.includes('vinegar')) return 'flask-conical';
+            if (name.includes('bleach') || name.includes('zonrox') || name.includes('stain') || name.includes('vinegar')) return 'flask-conical';
             if (name.includes('hang'))                                   return 'shirt';
             if (name.includes('shoe'))                                   return 'footprints';
             if (name.includes('carpet'))                                 return 'layout-grid';

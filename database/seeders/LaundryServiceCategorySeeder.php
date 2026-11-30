@@ -12,10 +12,11 @@ class LaundryServiceCategorySeeder extends Seeder
     {
         // The groups on the Cheedz price board.
         $categories = [
-            ['name' => 'Regular',      'visibility' => 'all', 'sort_order' => 1],
-            ['name' => 'Self Service', 'visibility' => 'all', 'sort_order' => 2],
-            ['name' => 'Full Service', 'visibility' => 'all', 'sort_order' => 3],
-            ['name' => 'Add-ons',      'visibility' => 'all', 'sort_order' => 4],
+            // Full Service is not a category of its own: a Regular service is
+            // renamed Full Service when a detergent and a fabcon are added.
+            ['name' => 'Regular',         'visibility' => 'all', 'sort_order' => 1],
+            ['name' => 'Wash & Dry Only', 'visibility' => 'all', 'sort_order' => 2],
+            ['name' => 'Add-ons',         'visibility' => 'all', 'sort_order' => 3],
         ];
 
         foreach ($categories as $category) {
@@ -29,7 +30,7 @@ class LaundryServiceCategorySeeder extends Seeder
         // old job orders keep their category. Active categories become report
         // columns, and these would otherwise sit there empty.
         LaundryServiceCategory::query()
-            ->whereIn('name', ['Small Machine', 'Big Machine', 'Delivery', 'Special Items', 'Establishment', 'For Sale Items', 'Extra Services'])
+            ->whereIn('name', ['Small Machine', 'Big Machine', 'Delivery', 'Special Items', 'Establishment', 'For Sale Items', 'Extra Services', 'Self Service', 'Full Service'])
             ->update(['is_active' => false]);
     }
 }

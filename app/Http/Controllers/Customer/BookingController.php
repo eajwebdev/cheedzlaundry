@@ -4,9 +4,11 @@ namespace App\Http\Controllers\Customer;
 
 use App\Http\Controllers\Controller;
 use App\Models\Customer;
+use App\Models\LaundryService;
 use App\Models\PickupRequest;
 use App\Models\SystemSetting;
 use App\Support\Booking;
+use App\Support\FullService;
 use App\Support\Geocoder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -241,6 +243,20 @@ class BookingController extends Controller
         }
 
         usort($lines, fn ($a, $b) => [$a['is_addon'], $a['sort_order']] <=> [$b['is_addon'], $b['sort_order']]);
+
+        // A Regular service with both a detergent and a fabcon on the same
+        // booking is Full Service: same price, but named for what it is.
+        $categories = LaundryService::query()
+            ->whereIn('id', array_filter(array_column($lines, 'laundry_service_id')))
+            ->pluck('report_category');
+        $isFullService = FullService::qualifies($categories);
+
+        foreach ($lines as &$line) {
+            if (! $line['is_addon'] && $line['service_preset_id'] === null) {
+                $line['service_name'] = FullService::nameFor($line['service_name'], $isFullService);
+            }
+        }
+        unset($line);
 
         return $lines;
     }

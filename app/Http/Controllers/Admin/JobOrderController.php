@@ -20,6 +20,7 @@ use App\Models\SystemSetting;
 use App\Models\User;
 use App\Support\Activity;
 use App\Support\FinishingSprayConsumption;
+use App\Support\FullService;
 use App\Support\InventoryConsumption;
 use App\Support\SmsNotifier;
 use Illuminate\Http\Request;
@@ -495,6 +496,7 @@ class JobOrderController extends Controller
         }
 
         $validated['items'] = $this->applyVinegarRules($validated['items'], $selectedServices);
+        $validated['items'] = $this->applyFullServiceNames($validated['items'], $selectedServices);
 
         return DB::transaction(function () use ($request, $validated, $selectedServices, $user) {
             $pickupRequest = null;
@@ -710,6 +712,7 @@ class JobOrderController extends Controller
         }
 
         $validated['items'] = $this->applyVinegarRules($validated['items'], $selectedServices);
+        $validated['items'] = $this->applyFullServiceNames($validated['items'], $selectedServices);
 
         return DB::transaction(function () use ($request, $validated, $selectedServices, $jobOrder) {
             $jobOrder = JobOrder::query()->lockForUpdate()->findOrFail($jobOrder->id);
@@ -1316,6 +1319,34 @@ class JobOrderController extends Controller
 
             return $item;
         }, $kept);
+    }
+
+    /**
+     * A Regular service with both a detergent and a fabcon on the same order
+     * is Full Service ("Regular Laundry" -> "Full Service Laundry"). With only
+     * one of the two it stays Regular. Only the name changes, never the price,
+     * and a description staff typed by hand is left alone.
+     */
+    private function applyFullServiceNames(array $items, $selectedServices): array
+    {
+        $serviceOf = fn (array $item) => $selectedServices->get((int) ($item['laundry_service_id'] ?? 0));
+        $qualifies = FullService::qualifies(collect($items)->map(fn (array $item) => $serviceOf($item)?->report_category));
+
+        return array_map(function (array $item) use ($serviceOf, $qualifies) {
+            $service = $serviceOf($item);
+
+            if (! $service || ! empty($item['service_preset_id']) || ! FullService::isRegular($service->name)) {
+                return $item;
+            }
+
+            $description = trim((string) ($item['description'] ?? ''));
+
+            if (in_array($description, ['', $service->name, FullService::rename($service->name)], true)) {
+                $item['description'] = FullService::nameFor($service->name, $qualifies);
+            }
+
+            return $item;
+        }, $items);
     }
 
     private function restoreInventoryForOrder(JobOrder $order, ?int $userId, string $reason): void

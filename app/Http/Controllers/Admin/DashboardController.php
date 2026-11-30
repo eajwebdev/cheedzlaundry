@@ -823,7 +823,7 @@ class DashboardController extends Controller
             ->whereDate('job_orders.created_at', '>=', $monthStart)
             ->whereDate('job_orders.created_at', '<=', $monthEnd)
             ->where(function ($q) {
-                $q->whereIn('job_order_items.service_category', ['fabcon', 'detergent', 'dry_extend', 'finishing_spray', 'rush', 'other'])
+                $q->whereIn('job_order_items.service_category', ['fabcon', 'detergent', 'bleach', 'dry_extend', 'finishing_spray', 'rush', 'other'])
                   ->orWhere('job_order_items.description', 'like', '%fabcon%')
                   ->orWhere('job_order_items.description', 'like', '%detergent%')
                   ->orWhere('job_order_items.description', 'like', '%stain%')

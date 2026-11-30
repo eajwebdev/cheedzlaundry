@@ -254,6 +254,49 @@
                 @endforeach
             </div>
 
+            @php
+                // Full Service is not its own product: any Regular service plus
+                // a detergent and a fabric conditioner. Built from the live
+                // prices so the "from" figure is always right.
+                $regulars = $offerings->filter(fn ($offering) => $offering['type'] === 'service' && \App\Support\FullService::isRegular($offering['name']));
+                $detergents = $addons->where('report_category', \App\Support\FullService::DETERGENT)->values();
+                $fabcons = $addons->where('report_category', \App\Support\FullService::FABCON)->values();
+                $fullServiceFrom = $regulars->isNotEmpty() && $detergents->isNotEmpty() && $fabcons->isNotEmpty()
+                    ? $regulars->min('price') + $detergents->min('price') + $fabcons->min('price')
+                    : null;
+            @endphp
+            @if($fullServiceFrom !== null)
+                <div class="cc-card mt-3 overflow-hidden sm:mt-4">
+                    <div class="flex flex-wrap items-center justify-between gap-3 bg-gradient-to-r from-[#073C68] to-[#0875B8] px-4 py-3.5 text-white sm:px-5">
+                        <div class="flex min-w-0 items-center gap-3">
+                            <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/15"><span data-lucide="sparkles" class="h-5 w-5"></span></span>
+                            <div class="min-w-0">
+                                <p class="font-display text-base font-bold sm:text-lg">Full Service</p>
+                                <p class="text-xs text-[#B8E9FA] sm:text-sm">Regular + Detergent + Fabcon</p>
+                            </div>
+                        </div>
+                        <p class="font-display text-lg leading-none font-bold sm:text-xl">from {{ $peso($fullServiceFrom) }}<span class="text-xs font-semibold text-[#B8E9FA] sm:text-sm"> / load</span></p>
+                    </div>
+                    <div class="grid gap-3 p-4 text-sm sm:grid-cols-2 sm:p-5">
+                        @foreach ([['Detergent', 'droplets', $detergents], ['Fabric conditioner', 'sparkles', $fabcons]] as [$groupLabel, $groupIcon, $groupItems])
+                            <div>
+                                <p class="flex items-center gap-1.5 text-[11px] font-bold tracking-[0.18em] text-cc-muted uppercase">
+                                    <span data-lucide="{{ $groupIcon }}" class="h-3.5 w-3.5"></span>{{ $groupLabel }} <span class="tracking-normal normal-case">(pick one)</span>
+                                </p>
+                                <ul class="mt-1.5 flex flex-wrap gap-1.5">
+                                    @foreach ($groupItems as $item)
+                                        <li class="rounded-full bg-cc-soft px-2.5 py-1 text-xs font-semibold text-cc-deep">{{ $item['name'] }} <span class="text-cc-brown">+{{ $peso($item['price']) }}</span></li>
+                                    @endforeach
+                                </ul>
+                            </div>
+                        @endforeach
+                        <p class="text-xs leading-relaxed text-cc-muted sm:col-span-2">
+                            Choose any Regular service and add one detergent and one fabric conditioner: it automatically becomes Full Service. With only one of the two, it stays Regular.
+                        </p>
+                    </div>
+                </div>
+            @endif
+
         @endif
             </div>
         </div>

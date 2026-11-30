@@ -24,11 +24,18 @@ class DefaultServiceInventoryUsages
     public static function rules(): array
     {
         return [
-            'Full Service Wash, Dry & Fold' => ['Plastic Packaging' => 1],
-            'Ariel Detergent' => ['Detergent Powder' => 0.10],
-            'Tide Detergent' => ['Detergent Powder' => 0.10],
-            'Downy Mystique' => ['Downy Mystique Fabric Conditioner' => 1],
-            'Downy Sunrise' => ['Downy Sunrise Fabric Conditioner' => 1],
+            // Regular services go home folded in a bag, one per load.
+            'Regular Laundry' => ['Plastic Packaging' => 1],
+            'Blanket Regular Service' => ['Plastic Packaging' => 1],
+            'Bedsheet Regular Service' => ['Plastic Packaging' => 1],
+            'Comforter Regular Service' => ['Plastic Packaging' => 1],
+            'Ariel' => ['Detergent Powder' => 0.10],
+            'Wings' => ['Detergent Powder' => 0.10],
+            'Calla' => ['Detergent Powder' => 0.10],
+            'Downy Antibac' => ['Downy Antibac Fabric Conditioner' => 1],
+            'Surf Fabcon' => ['Surf Fabric Conditioner' => 1],
+            'Zonrox Color Safe' => ['Bleach' => 0.05],
+            'Zonrox Original' => ['Bleach' => 0.05],
             'Finishing Spray' => ['Finishing Spray' => 3.5],
             'Vinegar' => ['Vinegar' => 1],
         ];

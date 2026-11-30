@@ -452,7 +452,7 @@ class ServiceInventoryIntegrationTest extends TestCase
         // carries recipes for services that still exist.
         $service = LaundryService::query()->create([
             'branch_id' => $branch->id,
-            'name' => 'Ariel Detergent',
+            'name' => 'Ariel',
             'report_category' => 'detergent',
             'pricing_type' => 'custom',
             'price' => 20,
@@ -498,7 +498,7 @@ class ServiceInventoryIntegrationTest extends TestCase
             ->get(route('admin.inventory.index', ['branch_id' => $branch->id]))
             ->assertOk();
 
-        foreach (['Bleach', 'Detergent Powder', 'Disinfectant', 'Downy Mystique Fabric Conditioner', 'Downy Sunrise Fabric Conditioner', 'Dryer Sheet', 'Fabric Conditioner', 'Finishing Spray', 'Hanger', 'Laundry Bag', 'Plastic Big', 'Plastic Packaging', 'Plastic Small', 'Stain Remover'] as $name) {
+        foreach (['Bleach', 'Detergent Powder', 'Disinfectant', 'Downy Mystique Fabric Conditioner', 'Downy Sunrise Fabric Conditioner', 'Downy Antibac Fabric Conditioner', 'Surf Fabric Conditioner', 'Dryer Sheet', 'Fabric Conditioner', 'Finishing Spray', 'Hanger', 'Laundry Bag', 'Plastic Big', 'Plastic Packaging', 'Plastic Small', 'Stain Remover'] as $name) {
             $response->assertSee($name);
         }
     }
@@ -513,7 +513,7 @@ class ServiceInventoryIntegrationTest extends TestCase
         ]);
         $mystique = LaundryService::query()->create([
             'branch_id' => $branch->id,
-            'name' => 'Downy Mystique',
+            'name' => 'Downy Antibac',
             'report_category' => 'fabcon',
             'pricing_type' => 'custom',
             'price' => 10,
@@ -521,7 +521,7 @@ class ServiceInventoryIntegrationTest extends TestCase
         ]);
         $sunrise = LaundryService::query()->create([
             'branch_id' => $branch->id,
-            'name' => 'Downy Sunrise',
+            'name' => 'Surf Fabcon',
             'report_category' => 'fabcon',
             'pricing_type' => 'custom',
             'price' => 10,
@@ -538,8 +538,8 @@ class ServiceInventoryIntegrationTest extends TestCase
 
         $this->seed(InventorySeeder::class);
 
-        $mystiqueStock = Inventory::query()->where('branch_id', $branch->id)->where('sku', 'SUP-FABCON-MYSTIQUE')->firstOrFail();
-        $sunriseStock = Inventory::query()->where('branch_id', $branch->id)->where('sku', 'SUP-FABCON-SUNRISE')->firstOrFail();
+        $mystiqueStock = Inventory::query()->where('branch_id', $branch->id)->where('sku', 'SUP-FABCON-ANTIBAC')->firstOrFail();
+        $sunriseStock = Inventory::query()->where('branch_id', $branch->id)->where('sku', 'SUP-FABCON-SURF')->firstOrFail();
         $finishingSprayStock = Inventory::query()->where('branch_id', $branch->id)->where('sku', 'SUP-FINISHING-SPRAY')->firstOrFail();
         $genericConditioner = Inventory::query()->where('branch_id', $branch->id)->where('sku', 'SUP-CONDITIONER')->firstOrFail();
 

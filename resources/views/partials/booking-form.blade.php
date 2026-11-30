@@ -104,10 +104,15 @@
         ->groupBy(fn ($addon) => match ($addon['report_category'] ?? null) {
             'detergent' => 'Detergent',
             'fabcon' => 'Fabric conditioner',
+            'bleach' => 'Bleach',
             'finishing_spray' => 'Finishing spray',
             default => 'Extras',
         })
-        ->sortBy(fn ($items, string $label) => array_search($label, ['Detergent', 'Fabric conditioner', 'Finishing spray', 'Extras'], true));
+        ->sortBy(fn ($items, string $label) => array_search($label, ['Detergent', 'Fabric conditioner', 'Bleach', 'Finishing spray', 'Extras'], true));
+
+    // Is there a Regular service to upgrade at all? Only then is the Full
+    // Service hint worth showing.
+    $hasRegularService = $offerings->contains(fn ($offering) => \App\Support\FullService::isRegular($offering['name']));
 
     $peso = fn ($amount) => '₱'.number_format((float) $amount, fmod((float) $amount, 1) ? 2 : 0);
 
@@ -374,6 +379,22 @@
                             <legend class="cc-label text-[15px]">2. Optional Add-ons</legend>
                             <p class="cc-help mt-1">Tap to add, tap again to remove. One fabric conditioner and one finishing spray per booking.</p>
 
+                            @if($hasRegularService)
+                                {{-- Regular + a detergent + a fabcon = Full Service. --}}
+                                <div class="mt-3 flex items-start gap-2.5 rounded-2xl px-3.5 py-2.5 text-xs ring-1 transition-colors"
+                                     :class="isFullService ? 'bg-emerald-50 text-emerald-900 ring-emerald-200' : 'bg-cc-soft text-cc-deep ring-cc-line'">
+                                    <span data-lucide="sparkles" class="mt-0.5 h-4 w-4 shrink-0"></span>
+                                    <p x-show="! isFullService">
+                                        <span class="font-bold">Make it Full Service:</span>
+                                        add one <span class="font-semibold">detergent</span> and one <span class="font-semibold">fabric conditioner</span> to a Regular service.
+                                    </p>
+                                    <p x-show="isFullService" x-cloak>
+                                        <span class="font-bold">Full Service applied.</span>
+                                        Your Regular service now comes with detergent and fabric conditioner.
+                                    </p>
+                                </div>
+                            @endif
+
                             <div class="mt-3 space-y-3">
                                 @foreach ($addonGroups as $groupLabel => $groupAddons)
                                     <div>
@@ -411,7 +432,7 @@
                             <template x-for="line in lines" :key="line.key">
                                 <li class="flex items-center gap-3 px-4 py-3">
                                     <div class="min-w-0 flex-1">
-                                        <p class="truncate text-sm font-bold text-cc-deep" x-text="bookable(line.key).label"></p>
+                                        <p class="truncate text-sm font-bold text-cc-deep" x-text="displayLabel(line.key)"></p>
                                         <p class="text-xs text-cc-muted">
                                             <span x-text="amountLabel(bookable(line.key), line.quantity)"></span>
                                             <span x-show="belowMinimum(line.key)" x-text="'· charged at the ' + minimumLabel(line.key) + ' minimum'"></span>
@@ -911,6 +932,27 @@
                 return this.picked.includes(key);
             },
 
+            /**
+             * A detergent and a fabric conditioner both picked make every
+             * Regular service Full Service. Mirrors App\Support\FullService.
+             */
+            get isFullService() {
+                const groups = this.picked.map((key) => this.bookable(key)?.addonGroup);
+
+                return groups.includes('detergent') && groups.includes('fabcon');
+            },
+
+            /** "Regular Laundry" reads "Full Service Laundry" once it qualifies. */
+            displayLabel(key) {
+                const item = this.bookable(key);
+                if (! item) return '';
+                if (item.isAddon || item.pricingType === 'preset' || ! this.isFullService || ! /\bregular\b/i.test(item.label)) {
+                    return item.label;
+                }
+
+                return item.label.replace(/\bregular(\s+service)?\b/i, 'Full Service').trim();
+            },
+
             toggle(key) {
                 if (this.isPicked(key)) {
                     this.picked = this.picked.filter((picked) => picked !== key);
@@ -1133,7 +1175,7 @@
                     .map((line) => {
                         const item = this.bookable(line.key);
 
-                        return item.label + ' · ' + this.amountLabel(item, line.quantity);
+                        return this.displayLabel(line.key) + ' · ' + this.amountLabel(item, line.quantity);
                     })
                     .join(', ');
             },

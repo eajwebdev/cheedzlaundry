@@ -12,36 +12,41 @@ class DefaultLaundryServices
     public static function all(): array
     {
         // The Cheedz Laundry Shop price board, priced per machine load.
+        //
+        // There is no separate "Full Service" product: a Regular service
+        // becomes Full Service on its own once a detergent AND a fabric
+        // conditioner are added to the same order (see App\Support\FullService).
         return [
-            // Regular: we run the machines for you.
-            ['name' => 'Regular Wash',       'pricing_type' => 'load', 'price' => 70,  'price_unit_label' => 'per load', 'category' => 'Regular', 'report_category' => 'wash', 'landing' => ['pinned' => true, 'icon' => 'laundry', 'order' => 1, 'blurb' => 'One machine wash, run by our staff.']],
-            ['name' => 'Regular Dry',        'pricing_type' => 'load', 'price' => 75,  'price_unit_label' => 'per load', 'category' => 'Regular', 'report_category' => 'dry',  'landing' => ['pinned' => true, 'icon' => 'wind', 'order' => 2, 'blurb' => 'One machine dry, run by our staff.']],
-            ['name' => 'Regular Wash & Dry', 'pricing_type' => 'load', 'price' => 145, 'price_unit_label' => 'per load', 'category' => 'Regular', 'report_category' => 'wash', 'landing' => ['pinned' => true, 'icon' => 'laundry', 'order' => 3, 'blurb' => 'Washed and dried, ready for you to fold.']],
+            // Regular: washed, dried and folded by our staff.
+            ['name' => 'Regular Laundry',           'pricing_type' => 'load', 'price' => 170, 'price_unit_label' => 'per 8 kg load', 'kilos_per_load' => 8, 'category' => 'Regular', 'report_category' => 'wash', 'landing' => ['pinned' => true, 'icon' => 'laundry',    'order' => 1, 'blurb' => 'Wash, dry & fold, up to 8 kg a load.']],
+            ['name' => 'Blanket Regular Service',   'pricing_type' => 'load', 'price' => 170, 'price_unit_label' => 'per 4 kg load', 'kilos_per_load' => 4, 'category' => 'Regular', 'report_category' => 'wash', 'landing' => ['pinned' => true, 'icon' => 'bed-double', 'order' => 2, 'blurb' => 'Blankets washed, dried & folded, up to 4 kg a load.']],
+            ['name' => 'Bedsheet Regular Service',  'pricing_type' => 'load', 'price' => 170, 'price_unit_label' => 'per 4 kg load', 'kilos_per_load' => 4, 'category' => 'Regular', 'report_category' => 'wash', 'landing' => ['pinned' => true, 'icon' => 'bed-double', 'order' => 3, 'blurb' => 'Bedsheets washed, dried & folded, up to 4 kg a load.']],
+            ['name' => 'Comforter Regular Service', 'pricing_type' => 'load', 'price' => 170, 'price_unit_label' => 'per 4 kg load', 'kilos_per_load' => 4, 'category' => 'Regular', 'report_category' => 'wash', 'landing' => ['pinned' => true, 'icon' => 'bed-double', 'order' => 4, 'blurb' => 'Comforters washed, dried & folded, up to 4 kg a load.']],
 
-            // Self Service: the customer runs the machine in the shop, so these
-            // are sold at the counter and are not pinned as pickup bookings.
-            ['name' => 'Self-Service Wash',       'pricing_type' => 'load', 'price' => 70,  'price_unit_label' => 'per load', 'kilos_per_load' => 8, 'category' => 'Self Service', 'report_category' => 'wash'],
-            ['name' => 'Self-Service Dry',        'pricing_type' => 'load', 'price' => 75,  'price_unit_label' => 'per load', 'kilos_per_load' => 8, 'category' => 'Self Service', 'report_category' => 'dry'],
-            ['name' => 'Self-Service Wash & Dry', 'pricing_type' => 'load', 'price' => 145, 'price_unit_label' => 'per load', 'kilos_per_load' => 8, 'category' => 'Self Service', 'report_category' => 'wash'],
+            // Wash or dry on its own, one machine load.
+            ['name' => 'Wash Only', 'pricing_type' => 'load', 'price' => 70, 'price_unit_label' => 'per load', 'kilos_per_load' => 8, 'category' => 'Wash & Dry Only', 'report_category' => 'wash', 'landing' => ['pinned' => true, 'icon' => 'droplets', 'order' => 5, 'blurb' => 'One machine wash, up to 8 kg.']],
+            ['name' => 'Dry Only',  'pricing_type' => 'load', 'price' => 75, 'price_unit_label' => 'per load', 'kilos_per_load' => 8, 'category' => 'Wash & Dry Only', 'report_category' => 'dry',  'landing' => ['pinned' => true, 'icon' => 'wind',     'order' => 6, 'blurb' => 'One machine dry, up to 8 kg.']],
 
-            // Full Service: washed, dried and folded for you.
-            ['name' => 'Full Service Wash, Dry & Fold', 'pricing_type' => 'load', 'price' => 170, 'price_unit_label' => 'per load', 'category' => 'Full Service', 'report_category' => 'wash', 'landing' => ['pinned' => true, 'icon' => 'shirt', 'order' => 4, 'blurb' => 'Washed, dried and neatly folded, ready to put away.']],
+            // Extras added onto a load.
+            ['name' => 'Extra Dry (10 minutes)',   'pricing_type' => 'custom', 'price' => 30, 'price_unit_label' => 'per load', 'category' => 'Add-ons', 'report_category' => 'dry_extend',      'landing' => ['pinned' => true, 'icon' => 'wind',      'order' => 7,  'blurb' => 'Ten more minutes in the dryer.']],
+            ['name' => 'Extra Rinse (16 minutes)', 'pricing_type' => 'custom', 'price' => 30, 'price_unit_label' => 'per load', 'category' => 'Add-ons', 'report_category' => 'other',           'landing' => ['pinned' => true, 'icon' => 'droplets',  'order' => 8,  'blurb' => 'A 16-minute extra rinse.']],
+            ['name' => 'Extra Rinse (10 minutes)', 'pricing_type' => 'custom', 'price' => 30, 'price_unit_label' => 'per load', 'category' => 'Add-ons', 'report_category' => 'other',           'landing' => ['pinned' => true, 'icon' => 'droplets',  'order' => 9,  'blurb' => 'A 10-minute extra rinse.']],
+            ['name' => 'Finishing Spray',          'pricing_type' => 'custom', 'price' => 0,  'price_unit_label' => 'per load', 'category' => 'Add-ons', 'report_category' => 'finishing_spray', 'landing' => ['pinned' => true, 'icon' => 'spray-can', 'order' => 10, 'blurb' => 'Free finishing spray for your load.']],
 
-            // Other services on the board, added onto a load.
-            ['name' => 'Extra Rinse / Extra Wash', 'pricing_type' => 'custom', 'price' => 20, 'price_unit_label' => 'per load', 'category' => 'Add-ons', 'report_category' => 'other', 'landing' => ['pinned' => true, 'icon' => 'droplets', 'order' => 5, 'blurb' => 'One more rinse or wash cycle for your load.']],
-            ['name' => 'Extra Rinse (16 minutes)', 'pricing_type' => 'custom', 'price' => 20, 'price_unit_label' => 'per load', 'category' => 'Add-ons', 'report_category' => 'other', 'landing' => ['pinned' => true, 'icon' => 'droplets', 'order' => 6, 'blurb' => 'A 16-minute extra rinse.']],
-            ['name' => 'Extra Dry (10 minutes)',   'pricing_type' => 'custom', 'price' => 20, 'price_unit_label' => 'per load', 'category' => 'Add-ons', 'report_category' => 'dry',   'landing' => ['pinned' => true, 'icon' => 'wind', 'order' => 7, 'blurb' => 'Ten more minutes in the dryer.']],
-
-            // Supplies the customer can add to a load: detergent, fabric
-            // conditioner and finishing spray. Not on the price board, but kept
-            // because stock tracking deducts them. Booking::services() keeps
+            // Supplies the customer can add to a load. Booking::services() keeps
             // them out of the bookable list, since nobody books "Ariel" as
             // their laundry service.
-            ['name' => 'Ariel Detergent',            'pricing_type' => 'custom', 'price' => 20, 'price_unit_label' => 'per load', 'category' => 'Add-ons', 'report_category' => 'detergent', 'landing' => ['pinned' => true, 'icon' => 'droplets', 'order' => 8, 'blurb' => 'Optional detergent for your load.']],
-            ['name' => 'Tide Detergent',             'pricing_type' => 'custom', 'price' => 18, 'price_unit_label' => 'per load', 'category' => 'Add-ons', 'report_category' => 'detergent', 'landing' => ['pinned' => true, 'icon' => 'droplets', 'order' => 9, 'blurb' => 'Optional detergent for your load.']],
-            ['name' => 'Downy Mystique',             'pricing_type' => 'custom', 'price' => 10, 'price_unit_label' => 'per load', 'category' => 'Add-ons', 'report_category' => 'fabcon', 'landing' => ['pinned' => true, 'icon' => 'sparkles', 'order' => 10, 'blurb' => 'Optional fabric conditioner for your load.']],
-            ['name' => 'Downy Sunrise',              'pricing_type' => 'custom', 'price' => 10, 'price_unit_label' => 'per load', 'category' => 'Add-ons', 'report_category' => 'fabcon', 'landing' => ['pinned' => true, 'icon' => 'sparkles', 'order' => 11, 'blurb' => 'Optional fabric conditioner for your load.']],
-            ['name' => 'Finishing Spray',             'pricing_type' => 'custom', 'price' => 0,  'price_unit_label' => 'per load', 'category' => 'Add-ons', 'report_category' => 'finishing_spray', 'landing' => ['pinned' => true, 'icon' => 'spray-can', 'order' => 12, 'blurb' => 'Optional finishing spray for your load.']],
+            //
+            // Bleach.
+            ['name' => 'Zonrox Color Safe', 'pricing_type' => 'custom', 'price' => 20, 'price_unit_label' => 'per load', 'category' => 'Add-ons', 'report_category' => 'bleach', 'landing' => ['pinned' => true, 'icon' => 'droplets', 'order' => 11, 'blurb' => 'Color-safe bleach for your load.']],
+            ['name' => 'Zonrox Original',   'pricing_type' => 'custom', 'price' => 20, 'price_unit_label' => 'per load', 'category' => 'Add-ons', 'report_category' => 'bleach', 'landing' => ['pinned' => true, 'icon' => 'droplets', 'order' => 12, 'blurb' => 'Original bleach for whites.']],
+            // Fabric conditioner: half of what makes a load Full Service.
+            ['name' => 'Downy Antibac', 'pricing_type' => 'custom', 'price' => 10, 'price_unit_label' => 'per load', 'category' => 'Add-ons', 'report_category' => 'fabcon', 'landing' => ['pinned' => true, 'icon' => 'sparkles', 'order' => 13, 'blurb' => 'Antibacterial fabric conditioner.']],
+            ['name' => 'Surf Fabcon',   'pricing_type' => 'custom', 'price' => 10, 'price_unit_label' => 'per load', 'category' => 'Add-ons', 'report_category' => 'fabcon', 'landing' => ['pinned' => true, 'icon' => 'sparkles', 'order' => 14, 'blurb' => 'Fabric conditioner for your load.']],
+            // Detergent: the other half.
+            ['name' => 'Ariel', 'pricing_type' => 'custom', 'price' => 20, 'price_unit_label' => 'per load', 'category' => 'Add-ons', 'report_category' => 'detergent', 'landing' => ['pinned' => true, 'icon' => 'droplets', 'order' => 15, 'blurb' => 'Detergent for your load.']],
+            ['name' => 'Wings', 'pricing_type' => 'custom', 'price' => 10, 'price_unit_label' => 'per load', 'category' => 'Add-ons', 'report_category' => 'detergent', 'landing' => ['pinned' => true, 'icon' => 'droplets', 'order' => 16, 'blurb' => 'Detergent for your load.']],
+            ['name' => 'Calla', 'pricing_type' => 'custom', 'price' => 10, 'price_unit_label' => 'per load', 'category' => 'Add-ons', 'report_category' => 'detergent', 'landing' => ['pinned' => true, 'icon' => 'droplets', 'order' => 17, 'blurb' => 'Detergent for your load.']],
             // Free odor treatment for smelly laundry, measured in ml. Staff
             // only: it replaces the fabric conditioner, so it is not pinned.
             ['name' => 'Vinegar',                    'pricing_type' => 'ml',     'price' => 0,  'price_unit_label' => 'per ml',   'category' => 'Add-ons', 'report_category' => 'vinegar'],
@@ -120,6 +125,12 @@ class DefaultLaundryServices
                 ['visibility' => 'all', 'is_addon' => $name === Booking::ADDON_CATEGORY, 'sort_order' => $index + 1, 'is_active' => true]
             );
         }
+
+        // Retired, not deleted, so old job orders keep their category. Full
+        // Service is now worked out from the add-ons on each order.
+        LaundryServiceCategory::query()
+            ->whereIn('name', ['Self Service', 'Full Service'])
+            ->update(['is_active' => false]);
     }
 
     private static function seedPresetsForBranch(Branch $branch, array $categoryMap): void
