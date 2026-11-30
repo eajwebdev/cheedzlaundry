@@ -478,6 +478,12 @@
                             <button type="button" @click="receiptOpen = {{ $order->id }}" title="Receipt" aria-label="Print receipt" class="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border hover:bg-smoke dark:border-gray-700 dark:hover:bg-gray-800">
                                 <span data-lucide="receipt" class="h-4 w-4"></span>
                             </button>
+                            @if($canRecordPayment && ! $isInProcess)
+                                {{-- Done but not paid: a tag with JO #, name and balance for the bag. --}}
+                                <button type="button" onclick="printThermalReceipt('{{ route('admin.job-orders.unpaid-tag', $order) }}')" title="Print unpaid tag" aria-label="Print unpaid tag" class="inline-flex h-8 w-8 items-center justify-center rounded-md border border-amber-300 text-amber-700 hover:bg-amber-50 dark:border-amber-900/60 dark:text-amber-300 dark:hover:bg-amber-500/10">
+                                    <span data-lucide="tag" class="h-4 w-4"></span>
+                                </button>
+                            @endif
                             @if($isReady)
                                 <form method="POST" action="{{ route('admin.job-orders.release', $order) }}" class="inline">
                                     @csrf

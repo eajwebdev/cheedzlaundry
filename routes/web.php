@@ -272,6 +272,7 @@ Route::middleware(['auth', 'not.rider', 'settings.completed', 'system.maintenanc
             Route::put('/job-orders/{jobOrder}', [JobOrderController::class, 'update'])->name('job-orders.update');
             Route::get('/job-orders/{jobOrder}', [JobOrderController::class, 'show'])->name('job-orders.show');
             Route::get('/job-orders/{jobOrder}/receipt', [JobOrderController::class, 'receipt'])->name('job-orders.receipt');
+            Route::get('/job-orders/{jobOrder}/unpaid-tag', [JobOrderController::class, 'unpaidTag'])->name('job-orders.unpaid-tag');
             Route::patch('/job-orders/{jobOrder}/status', [JobOrderController::class, 'updateStatus'])->name('job-orders.status');
             Route::patch('/job-orders/{jobOrder}/release', [JobOrderController::class, 'release'])->name('job-orders.release');
             Route::post('/job-orders/{jobOrder}/payments', [ReceivableController::class, 'storePayment'])->name('job-orders.payments.store');

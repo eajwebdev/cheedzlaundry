@@ -104,6 +104,12 @@
                 Edit
             </a>
             @endunless
+            @if((float) $order->balance > 0 && ! in_array($order->status, ['pending', 'washing', 'drying', 'folding', 'cancelled'], true))
+                <button type="button" onclick="printThermalReceipt('{{ route('admin.job-orders.unpaid-tag', $order) }}')" class="inline-flex h-9 items-center gap-2 rounded-md border border-amber-300 px-3 text-sm font-medium text-amber-800 hover:bg-amber-50 dark:border-amber-900/60 dark:text-amber-300 dark:hover:bg-amber-500/10">
+                    <span data-lucide="tag" class="h-4 w-4"></span>
+                    Unpaid Tag
+                </button>
+            @endif
             <button type="button" @click="receiptOpen = true" class="inline-flex h-9 items-center gap-2 rounded-md bg-primary px-3 text-sm font-medium text-white hover:opacity-90">
                 <span data-lucide="receipt" class="h-4 w-4"></span>
                 Receipt

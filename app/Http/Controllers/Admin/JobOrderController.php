@@ -119,6 +119,22 @@ class JobOrderController extends Controller
         ]);
     }
 
+    /**
+     * A small slip for the 58 mm printer, taped to finished laundry that is
+     * not paid yet: JO #, customer name and the balance to collect on claim.
+     */
+    public function unpaidTag(Request $request, JobOrder $jobOrder)
+    {
+        $this->authorizeJobOrderReceipt($request, $jobOrder);
+
+        $jobOrder->load(['branch', 'customer']);
+
+        return view('admin.job-orders.unpaid-tag', [
+            'order' => $jobOrder,
+            'settings' => SystemSetting::current(),
+        ]);
+    }
+
     public function acceptProductionScan(Request $request, JobOrder $jobOrder)
     {
         $productionBranch = $this->acceptProductionByBranch($request, $jobOrder, (int) $request->user()->branch_id);
