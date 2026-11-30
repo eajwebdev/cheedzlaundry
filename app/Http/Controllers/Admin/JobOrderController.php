@@ -42,7 +42,7 @@ class JobOrderController extends Controller
 
         $ordersQuery = JobOrder::query()
             ->when($showArchived, fn ($query) => $query->whereNotNull('archived_at'), fn ($query) => $query->whereNull('archived_at'))
-            ->with(['branch.setting', 'processingBranch', 'currentBranch', 'releaseBranch', 'customer', 'creator', 'releaseLog.user', 'items', 'payments.receiver', 'payments.collectedBranch', 'pickupRequest'])
+            ->with(['branch.setting', 'processingBranch', 'currentBranch', 'releaseBranch', 'customer', 'creator', 'releaseLog.user', 'items.service', 'payments.receiver', 'payments.collectedBranch', 'pickupRequest'])
             ->when($user->role !== 'super_admin' && $user->role !== 'admin', fn ($q) => $q->where('branch_id', $user->branch_id))
             ->when($dateFrom, fn ($q) => $q->whereDate('created_at', '>=', $dateFrom))
             ->when($dateTo, fn ($q) => $q->whereDate('created_at', '<=', $dateTo))

@@ -200,7 +200,8 @@
             </tr>
         </thead>
         <tbody>
-            @foreach($order->items->filter(fn ($item) => $item->appearsOnReceipt()) as $item)
+            {{-- Full Service orders print the detergent and fabcon inside the Full Service line. --}}
+            @foreach($order->receiptLines() as $item)
                 <tr class="border-b border-dashed border-border">
                     <td class="py-2">
                         <p class="font-medium">{{ $item->description }}</p>

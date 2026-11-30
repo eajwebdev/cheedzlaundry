@@ -52,6 +52,46 @@ class JobOrder extends Model
     public function replacementJobOrder() { return $this->belongsTo(self::class, 'replacement_job_order_id'); }
 
     public function items() { return $this->hasMany(JobOrderItem::class); }
+
+    /**
+     * The lines the customer's receipt prints.
+     *
+     * On a Full Service order (a Regular service plus a detergent and a
+     * fabcon) the detergent and fabcon are not printed on their own: their
+     * price is folded into the Full Service line, so "Full Service Laundry"
+     * at ₱170 + Ariel ₱20 + Downy ₱10 prints as one ₱200 line. The saved
+     * items are untouched, so stock and sales reports still see each add-on.
+     *
+     * @return \Illuminate\Support\Collection<int, object{description: string, quantity: float, unit_price: float, total: float}>
+     */
+    public function receiptLines(): \Illuminate\Support\Collection
+    {
+        $items = $this->items->filter(fn (JobOrderItem $item) => $item->appearsOnReceipt())->values();
+        $foldable = fn (JobOrderItem $item) => in_array($item->service_category, [\App\Support\FullService::DETERGENT, \App\Support\FullService::FABCON], true);
+
+        $host = \App\Support\FullService::qualifies($items->pluck('service_category'))
+            ? $items->first(fn (JobOrderItem $item) => ! $foldable($item)
+                && $item->service_preset_id === null
+                && \App\Support\FullService::isRegular($item->service?->name))
+            : null;
+
+        $folded = $host ? round((float) $items->filter($foldable)->sum('total'), 2) : 0.0;
+
+        return $items
+            ->reject(fn (JobOrderItem $item) => $host && $foldable($item))
+            ->map(function (JobOrderItem $item) use ($host, $folded) {
+                $quantity = (float) $item->quantity;
+                $total = round((float) $item->total + ($item->is($host) ? $folded : 0), 2);
+
+                return (object) [
+                    'description' => $item->is($host) ? \App\Support\FullService::nameFor((string) $item->description, true) : $item->description,
+                    'quantity' => $quantity,
+                    'unit_price' => $item->is($host) && $quantity > 0 ? round($total / $quantity, 2) : (float) $item->unit_price,
+                    'total' => $total,
+                ];
+            })
+            ->values();
+    }
     public function payments() { return $this->hasMany(Payment::class); }
     public function pickupRequest() { return $this->hasOne(PickupRequest::class); }
     public function cycles() { return $this->hasMany(CycleRecord::class); }

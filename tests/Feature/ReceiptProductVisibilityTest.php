@@ -32,7 +32,7 @@ class ReceiptProductVisibilityTest extends TestCase
             'paid_amount' => 0, 'balance' => 180,
         ]);
         foreach ([
-            ['Regular Laundry', 'wash', 150],
+            ['Wash Only', 'wash', 150],
             ['Mrs. Bloom Detergent', 'detergent', 0],
             ['Yen Yen Fabric Conditioner', 'fabcon', 0],
             ['Ariel Detergent', 'detergent', 20],
@@ -56,7 +56,7 @@ class ReceiptProductVisibilityTest extends TestCase
 
         foreach (['admin.job-orders.receipt', 'admin.cycles.receipt'] as $route) {
             $this->get(route($route, $order))->assertOk()
-                ->assertSee('Regular Laundry')->assertSee('Ariel Detergent')->assertSee('Downy Mystique')
+                ->assertSee('Wash Only')->assertSee('Ariel Detergent')->assertSee('Downy Mystique')
                 ->assertSee('Finishing Spray')->assertDontSee('Vinegar')
                 ->assertDontSee('Mrs. Bloom')->assertDontSee('Mrs-Bloom')
                 ->assertDontSee('Yen Yen')->assertDontSee('YenYen')->assertSee('180.00');
@@ -80,6 +80,68 @@ class ReceiptProductVisibilityTest extends TestCase
         $this->assertTrue($charged->appearsOnReceipt());
         $service = new \App\Models\JobOrderItem(['description' => 'Yen Yen Laundry Wash', 'service_category' => 'wash', 'unit_price' => 0, 'total' => 0]);
         $this->assertTrue($service->appearsOnReceipt());
+    }
+
+    /**
+     * Regular + detergent + fabcon prints as one Full Service line with the
+     * add-ons' price inside it; the saved items still keep each add-on.
+     */
+    public function test_full_service_receipt_folds_detergent_and_fabcon_into_one_line(): void
+    {
+        SystemSetting::create([
+            'business_name' => 'Laundry', 'currency' => 'PHP',
+            'job_order_prefix' => 'JO', 'invoice_prefix' => 'INV', 'is_completed' => true,
+        ]);
+        $this->actingAs(User::factory()->create(['role' => 'super_admin']));
+        $branch = Branch::create(['name' => 'Main', 'code' => 'MAIN', 'is_active' => true]);
+        $customer = Customer::create(['branch_id' => $branch->id, 'name' => 'Receipt Customer']);
+        $order = JobOrder::create([
+            'branch_id' => $branch->id, 'customer_id' => $customer->id,
+            'created_by' => auth()->id(), 'job_order_number' => 'JO-FULL',
+            'status' => 'pending', 'transaction_type' => 'walk_in',
+            'subtotal' => 430, 'discount' => 0, 'tax' => 0, 'total' => 430,
+            'paid_amount' => 0, 'balance' => 430,
+        ]);
+        foreach ([
+            ['Regular Laundry', 'Full Service Laundry', 'wash', 2, 170],
+            ['Ariel', 'Ariel', 'detergent', 2, 20],
+            ['Downy Antibac', 'Downy Antibac', 'fabcon', 2, 10],
+            ['Extra Dry (10 minutes)', 'Extra Dry (10 minutes)', 'dry_extend', 1, 30],
+        ] as [$name, $description, $category, $quantity, $price]) {
+            $service = LaundryService::create([
+                'branch_id' => $branch->id, 'name' => $name, 'report_category' => $category,
+                'pricing_type' => 'custom', 'price' => $price, 'is_active' => true,
+            ]);
+            $order->items()->create([
+                'laundry_service_id' => $service->id, 'description' => $description,
+                'service_category' => $category, 'quantity' => $quantity, 'unit_price' => $price, 'total' => $quantity * $price,
+            ]);
+        }
+
+        $lines = $order->fresh()->receiptLines();
+        $this->assertSame(['Full Service Laundry', 'Extra Dry (10 minutes)'], $lines->pluck('description')->all());
+        // 2 loads x (170 + 20 + 10) = 400, i.e. 200 a load.
+        $this->assertSame(200.0, $lines[0]->unit_price);
+        $this->assertSame(400.0, $lines[0]->total);
+
+        $this->get(route('admin.job-orders.receipt', $order))->assertOk()
+            ->assertSee('Full Service Laundry')->assertSee('PHP 200.00')->assertSee('400.00')
+            ->assertDontSee('Ariel')->assertDontSee('Downy Antibac');
+
+        // Stock and sales reports still see every add-on.
+        $this->assertSame(4, $order->items()->count());
+    }
+
+    public function test_only_one_addon_stays_regular_on_the_receipt(): void
+    {
+        $order = new JobOrder;
+        $service = new LaundryService(['name' => 'Regular Laundry']);
+        $regular = new \App\Models\JobOrderItem(['description' => 'Regular Laundry', 'service_category' => 'wash', 'quantity' => 1, 'unit_price' => 170, 'total' => 170]);
+        $regular->setRelation('service', $service);
+        $ariel = new \App\Models\JobOrderItem(['description' => 'Ariel', 'service_category' => 'detergent', 'quantity' => 1, 'unit_price' => 20, 'total' => 20]);
+        $order->setRelation('items', collect([$regular, $ariel]));
+
+        $this->assertSame(['Regular Laundry', 'Ariel'], $order->receiptLines()->pluck('description')->all());
     }
 
 }
