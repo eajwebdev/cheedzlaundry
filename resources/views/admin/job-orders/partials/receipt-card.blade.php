@@ -173,7 +173,7 @@
     <div class="text-center">
         <h1 class="text-lg font-semibold">{{ $settings?->business_name ?? config('app.name') }}</h1>
         <p class="text-xs font-medium">{{ $order->branch?->name }}</p>
-        <p class="text-xs text-muted">{{ $order->branch?->address ?: $settings?->business_address }}</p>
+        <p class="text-xs text-muted">{{ $settings?->business_address ?: $order->branch?->address }}</p>
         <p class="text-xs text-muted">{{ $order->branch?->contact_number ?: $settings?->contact_number }} @if($settings?->business_email) - {{ $settings?->business_email }} @endif</p>
     </div>
 
