@@ -100,6 +100,9 @@
                                     <a href="{{ route('admin.z-readings.pdf', $history) }}" target="_blank" title="PDF" aria-label="PDF" class="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border hover:bg-smoke dark:border-gray-800 dark:hover:bg-gray-950">
                                         <span data-lucide="file-text" class="h-4 w-4"></span>
                                     </a>
+                                    <a href="{{ route('admin.z-readings.summary-pdf', $history) }}" target="_blank" title="Short PDF" aria-label="Short PDF" class="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border hover:bg-smoke dark:border-gray-800 dark:hover:bg-gray-950">
+                                        <span data-lucide="file-check" class="h-4 w-4"></span>
+                                    </a>
                                 </div>
                             </td>
                         </tr>

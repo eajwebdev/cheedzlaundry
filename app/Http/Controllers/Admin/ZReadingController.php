@@ -336,6 +336,28 @@ class ZReadingController extends Controller
         return $pdf->stream($zReading->reading_number.'.pdf');
     }
 
+    /** One-page closing summary: over/short, sales, collections, cash flow and expenses. No inventory or machine grid. */
+    public function summaryPdf(Request $request, ZReading $zReading)
+    {
+        $this->authorizeReading($request, $zReading);
+
+        $zReading->load(['branch', 'preparer', 'closer']);
+        $date = $zReading->business_date->toDateString();
+        $details = $this->summary((int) $zReading->branch_id, $date);
+
+        $pdf = Pdf::loadView('admin.z-readings.summary-pdf', [
+            'details' => $details,
+            'closing' => $this->closing($zReading->branch, $date, $details),
+            'reading' => $zReading,
+            'settings' => SystemSetting::current(),
+            'signatories' => $this->signatories((int) $zReading->branch_id),
+            'showBank' => $request->user()->isAdmin(),
+            'generatedAt' => now(),
+        ])->setPaper('a4', 'portrait');
+
+        return $pdf->stream($zReading->reading_number.'-SUMMARY.pdf');
+    }
+
     private function summary(int $branchId, string $businessDate): array
     {
         $financial = FinancialReconciliation::forPeriod($branchId, $businessDate, $businessDate);
@@ -540,6 +562,7 @@ class ZReadingController extends Controller
                         'bank_name' => $movement->bank_name,
                         'description' => $movement->description,
                         'recorded_by' => $movement->recorder?->name,
+                        'voided' => $movement->voided_at !== null,
                     ])->values()->all(),
                 ],
             ],

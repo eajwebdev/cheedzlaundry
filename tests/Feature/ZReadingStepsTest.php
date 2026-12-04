@@ -418,6 +418,32 @@ class ZReadingStepsTest extends TestCase
             ->assertDontSee('this does not add up');
     }
 
+    public function test_summary_pdf_shows_closing_totals_without_inventory(): void
+    {
+        $this->actingAs($this->attendant)->post(route('admin.z-readings.store'), $this->payload(['cash_count' => ['1' => 1764]]))->assertSessionHasNoErrors();
+
+        $data = null;
+        \Illuminate\Support\Facades\View::creator('admin.z-readings.summary-pdf', function ($view) use (&$data) {
+            $data ??= $view->getData();
+        });
+
+        $this->actingAs($this->attendant)->get(route('admin.z-readings.summary-pdf', $this->z()))
+            ->assertOk()
+            ->assertHeader('content-type', 'application/pdf');
+
+        $html = view('admin.z-readings.summary-pdf', $data)->render();
+        $this->assertStringContainsString('Z-READING SUMMARY', $html);
+        $this->assertStringContainsString('Kabankalan City', $html);
+        $this->assertStringContainsString('Cash short 50.00', $html);
+        $this->assertStringContainsString('1,931.00', $html); // gross sales
+        $this->assertStringContainsString('JO-0412', $html);
+        $this->assertStringContainsString('Slip #0045821', $html);
+        $this->assertStringNotContainsString('Inventory', $html);
+        $this->assertStringNotContainsString('Records changed after closing', $html);
+
+        $this->actingAs($this->admin)->get(route('admin.z-readings.index'))->assertSee(route('admin.z-readings.summary-pdf', $this->z()));
+    }
+
     private function payload(array $overrides = []): array
     {
         return array_merge([
