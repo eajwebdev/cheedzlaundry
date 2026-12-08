@@ -249,14 +249,15 @@ function zReading(state, chips) {
                     'Paid by GCash' => $peso($sales['gcash']),
                     'Paid by bank transfer' => $sales['bank'] > 0 ? $peso($sales['bank']) : null,
                     'Charged to account (PO / monthly)' => $sales['account'] > 0 ? $peso($sales['account']) : null,
-                    'Still unpaid' => $peso($sales['unpaid']),
+                    'Paid before / at another branch' => $sales['paid_elsewhere'] > 0 ? $peso($sales['paid_elsewhere']) : null,
+                    'Unpaid at closing' => $peso($sales['unpaid']).($sales['paid_later'] > 0 ? ' ('.$peso($sales['paid_later']).' paid later)' : ''),
                     'Old orders paid today' => $peso($sales['old_orders_paid']),
                 ]) as $label => $value)
                     <div><dt class="text-[11px] text-muted">{{ $label }}</dt><dd class="font-semibold">{{ $value }}</dd></div>
                 @endforeach
             </dl>
             @unless($sales['matches'])
-                <p class="mt-2 text-xs font-semibold text-red-700">Cash {{ $peso($sales['cash']) }} + GCash {{ $peso($sales['gcash']) }}{{ $sales['bank'] > 0 ? ' + Bank transfer '.$peso($sales['bank']) : '' }}{{ $sales['account'] > 0 ? ' + Account '.$peso($sales['account']) : '' }} + Unpaid {{ $peso($sales['unpaid']) }} = {{ $peso($sales['cash'] + $sales['gcash'] + $sales['bank'] + $sales['account'] + $sales['unpaid']) }}, but total sales is {{ $peso($sales['total']) }} — {{ $peso(abs($sales['diff'])) }} is {{ $sales['diff'] < 0 ? 'missing' : 'extra' }}. Every peso of today's sales should be paid in cash, GCash, bank, account, or still unpaid. You can still save; it has been reported.</p>
+                <p class="mt-2 text-xs font-semibold text-red-700">Cash {{ $peso($sales['cash']) }} + GCash {{ $peso($sales['gcash']) }}{{ $sales['bank'] > 0 ? ' + Bank transfer '.$peso($sales['bank']) : '' }}{{ $sales['account'] > 0 ? ' + Account '.$peso($sales['account']) : '' }}{{ $sales['paid_elsewhere'] > 0 ? ' + Paid before / other branch '.$peso($sales['paid_elsewhere']) : '' }} + Unpaid {{ $peso($sales['unpaid']) }} = {{ $peso($sales['cash'] + $sales['gcash'] + $sales['bank'] + $sales['account'] + $sales['paid_elsewhere'] + $sales['unpaid']) }}, but total sales is {{ $peso($sales['total']) }} — {{ $peso(abs($sales['diff'])) }} is {{ $sales['diff'] < 0 ? 'missing' : 'extra' }}. The job orders below show as paid, but their payments do not cover it. Check them in Job Orders. You can still save.</p>
                 @if(! empty($sales['off_orders']))
                     <div class="mt-2 overflow-x-auto rounded-md border border-red-200">
                         <table class="w-full text-left text-xs">

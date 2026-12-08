@@ -14,6 +14,7 @@ use App\Models\SystemTrialSetting;
 use App\Models\User;
 use App\Models\ZReading;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Tests\TestCase;
 
 /** Acceptance tests from the Z-Reading Rebuild spec (Nov 06 real numbers). */
@@ -408,21 +409,32 @@ class ZReadingStepsTest extends TestCase
             ->assertDontSee('Likely reason');
     }
 
-    public function test_sales_that_do_not_add_up_name_the_job_orders_and_why(): void
+    public function test_orders_paid_on_a_later_day_or_at_another_branch_still_add_up(): void
     {
+        $this->sale(self::DATE, 'JO-LATER-1', 800, 'cash');
         $this->sale(self::DATE, 'JO-OTHER-1', 300, 'cash');
-        $this->sale(self::DATE, 'JO-NOPAY-1', 200, 'cash');
         $other = Branch::query()->create(['name' => 'Other Branch', 'code' => 'OTH', 'is_active' => true]);
+        // Dropped off today, paid at pickup two days later: still unpaid at this closing.
+        Payment::query()->where('payment_number', 'PAY-JO-LATER-1')->update(['paid_at' => Carbon::parse(self::DATE)->addDays(2)->setTime(9, 0)]);
         Payment::query()->where('payment_number', 'PAY-JO-OTHER-1')->update(['collected_branch_id' => $other->id]);
+
+        $this->actingAs($this->attendant)->get(route('admin.z-readings.create'))
+            ->assertOk()
+            ->assertSee('paid later')
+            ->assertSee('Paid before / at another branch')
+            ->assertDontSee('Likely reason');
+    }
+
+    public function test_an_order_marked_paid_with_no_payment_is_named(): void
+    {
+        $this->sale(self::DATE, 'JO-NOPAY-1', 200, 'cash');
         Payment::query()->where('payment_number', 'PAY-JO-NOPAY-1')->delete();
 
         $this->actingAs($this->attendant)->get(route('admin.z-readings.create'))
             ->assertOk()
             ->assertSee('is missing')
-            ->assertSee('JO-OTHER-1')
-            ->assertSee('Payment recorded at another branch')
             ->assertSee('JO-NOPAY-1')
-            ->assertSee('Balance lowered with no payment recorded');
+            ->assertSee('Marked paid, but no payment was recorded');
     }
 
     public function test_summary_pdf_shows_closing_totals_without_inventory(): void

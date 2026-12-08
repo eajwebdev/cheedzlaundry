@@ -60,6 +60,9 @@ class ZReadingController extends Controller
         'other' => 'Other (explain)',
     ];
 
+    /** Payment types that pay a sale (cash, GCash, bank, or charged to the customer's account). */
+    private const SALE_PAYMENT_TYPES = ['cash', 'gcash', 'bank', 'po', 'monthly_billing'];
+
     /** Cycles created from a Z-Reading "not clicked in POS" reason carry this note prefix. */
     private const AUTO_CYCLE_NOTE = 'Z-Reading ';
 
@@ -718,9 +721,18 @@ class ZReadingController extends Controller
         $cash = (float) data_get($summary, 'payment_breakdown.current_sales.cash', 0);
         $gcash = (float) data_get($summary, 'payment_breakdown.current_sales.gcash', 0);
         $bank = (float) data_get($summary, 'payment_breakdown.current_sales.bank', 0);
-        $unpaid = (float) $summary['daily_unpaid_amount'];
+        // Payments on today's orders that were not taken here today. Paid on a later day (e.g. at pickup):
+        // the order was still unpaid at this closing. Paid on an earlier day or at another branch: already paid.
+        $otherPayments = Payment::query()
+            ->whereIn('payment_type', self::SALE_PAYMENT_TYPES)
+            ->whereHas('jobOrder', fn ($query) => $query->where('branch_id', $branchId)->where('status', '!=', 'cancelled')->whereDate('created_at', $date))
+            ->where(fn ($query) => $query->whereDate('paid_at', '!=', $date)->orWhere('collected_branch_id', '!=', $branchId))
+            ->get(['amount', 'paid_at']);
+        $paidLater = round((float) $otherPayments->filter(fn (Payment $payment) => $payment->paid_at?->toDateString() > $date)->sum('amount'), 2);
+        $paidElsewhere = round((float) $otherPayments->sum('amount') - $paidLater, 2);
+        $unpaid = round((float) $summary['daily_unpaid_amount'] + $paidLater, 2);
         $total = (float) $summary['daily_total_sales'];
-        $salesDiff = round($cash + $gcash + $bank + $account + $unpaid - $total, 2);
+        $salesDiff = round($cash + $gcash + $bank + $account + $paidElsewhere + $unpaid - $total, 2);
         $offOrders = abs($salesDiff) < 0.005 ? [] : $this->salesOffOrders($branchId, $date);
         // Zs saved before the rebuild have no trusted wallet balance: the admin enters it once.
         $setup = $previous === null || $previous->status === null;
@@ -746,6 +758,8 @@ class ZReadingController extends Controller
                 'bank' => $bank,
                 'account' => $account,
                 'old_orders_paid' => (float) $summary['previous_payment_total'],
+                'paid_elsewhere' => $paidElsewhere,
+                'paid_later' => $paidLater,
                 'unpaid' => $unpaid,
                 'diff' => $salesDiff,
                 'matches' => abs($salesDiff) < 0.005,
@@ -755,7 +769,7 @@ class ZReadingController extends Controller
     }
 
     /**
-     * Today's orders whose total is not covered by today's payments at this branch plus what is still unpaid,
+     * Today's orders whose total is not covered by their payments (any day, any branch) plus what is still unpaid,
      * with the likely reason, so the sales check names the job orders to look at.
      */
     private function salesOffOrders(int $branchId, string $date): array
@@ -767,22 +781,17 @@ class ZReadingController extends Controller
             ->whereDate('created_at', $date)
             ->orderBy('id')
             ->get()
-            ->map(function (JobOrder $order) use ($branchId, $date) {
-                $counted = $order->payments->filter(fn (Payment $payment) => (int) $payment->collected_branch_id === $branchId
-                    && $payment->paid_at?->toDateString() === $date
-                    && in_array($payment->payment_type, ['cash', 'gcash', 'bank', 'po', 'monthly_billing'], true));
-                $gap = round((float) $order->total - (float) $order->balance - (float) $counted->sum('amount'), 2);
+            ->map(function (JobOrder $order) {
+                $paid = $order->payments->whereIn('payment_type', self::SALE_PAYMENT_TYPES);
+                $gap = round((float) $order->total - (float) $order->balance - (float) $paid->sum('amount'), 2);
                 if (abs($gap) < 0.005) {
                     return null;
                 }
 
-                $elsewhere = $order->payments->diff($counted);
                 $reason = match (true) {
-                    $elsewhere->contains(fn (Payment $payment) => (int) $payment->collected_branch_id !== $branchId) => 'Payment recorded at another branch',
-                    $elsewhere->contains(fn (Payment $payment) => $payment->paid_at?->toDateString() !== $date) => 'Payment dated another day',
-                    $gap > 0 && $order->payments->isEmpty() => 'Balance lowered with no payment recorded',
+                    $gap > 0 && $paid->isEmpty() => 'Marked paid, but no payment was recorded',
                     $gap > 0 => 'Paid amount is more than the payments recorded',
-                    default => 'Payments recorded are more than the order total (edited after payment?)',
+                    default => 'Payments are more than the order total (order edited after payment?)',
                 };
 
                 return ['job_order_number' => $order->job_order_number, 'total' => round((float) $order->total, 2), 'balance' => round((float) $order->balance, 2), 'gap' => $gap, 'reason' => $reason];
