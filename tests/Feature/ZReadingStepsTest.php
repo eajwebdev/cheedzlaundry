@@ -405,7 +405,24 @@ class ZReadingStepsTest extends TestCase
         $this->actingAs($this->attendant)->get(route('admin.z-readings.create'))
             ->assertOk()
             ->assertSee('Charged to account (PO / monthly)')
-            ->assertDontSee('this does not add up');
+            ->assertDontSee('Likely reason');
+    }
+
+    public function test_sales_that_do_not_add_up_name_the_job_orders_and_why(): void
+    {
+        $this->sale(self::DATE, 'JO-OTHER-1', 300, 'cash');
+        $this->sale(self::DATE, 'JO-NOPAY-1', 200, 'cash');
+        $other = Branch::query()->create(['name' => 'Other Branch', 'code' => 'OTH', 'is_active' => true]);
+        Payment::query()->where('payment_number', 'PAY-JO-OTHER-1')->update(['collected_branch_id' => $other->id]);
+        Payment::query()->where('payment_number', 'PAY-JO-NOPAY-1')->delete();
+
+        $this->actingAs($this->attendant)->get(route('admin.z-readings.create'))
+            ->assertOk()
+            ->assertSee('is missing')
+            ->assertSee('JO-OTHER-1')
+            ->assertSee('Payment recorded at another branch')
+            ->assertSee('JO-NOPAY-1')
+            ->assertSee('Balance lowered with no payment recorded');
     }
 
     public function test_summary_pdf_shows_closing_totals_without_inventory(): void

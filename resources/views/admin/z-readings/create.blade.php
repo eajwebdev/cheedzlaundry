@@ -256,7 +256,27 @@ function zReading(state, chips) {
                 @endforeach
             </dl>
             @unless($sales['matches'])
-                <p class="mt-2 text-xs font-semibold text-red-700">Cash {{ $peso($sales['cash']) }} + GCash {{ $peso($sales['gcash']) }}{{ $sales['bank'] > 0 ? ' + Bank transfer '.$peso($sales['bank']) : '' }}{{ $sales['account'] > 0 ? ' + Account '.$peso($sales['account']) : '' }} + Unpaid {{ $peso($sales['unpaid']) }} = {{ $peso($sales['cash'] + $sales['gcash'] + $sales['bank'] + $sales['account'] + $sales['unpaid']) }}, but total sales is {{ $peso($sales['total']) }} — this does not add up. It is a POS problem, not your mistake; it has been reported.</p>
+                <p class="mt-2 text-xs font-semibold text-red-700">Cash {{ $peso($sales['cash']) }} + GCash {{ $peso($sales['gcash']) }}{{ $sales['bank'] > 0 ? ' + Bank transfer '.$peso($sales['bank']) : '' }}{{ $sales['account'] > 0 ? ' + Account '.$peso($sales['account']) : '' }} + Unpaid {{ $peso($sales['unpaid']) }} = {{ $peso($sales['cash'] + $sales['gcash'] + $sales['bank'] + $sales['account'] + $sales['unpaid']) }}, but total sales is {{ $peso($sales['total']) }} — {{ $peso(abs($sales['diff'])) }} is {{ $sales['diff'] < 0 ? 'missing' : 'extra' }}. Every peso of today's sales should be paid in cash, GCash, bank, account, or still unpaid. You can still save; it has been reported.</p>
+                @if(! empty($sales['off_orders']))
+                    <div class="mt-2 overflow-x-auto rounded-md border border-red-200">
+                        <table class="w-full text-left text-xs">
+                            <thead class="bg-red-50 text-red-900">
+                                <tr><th class="px-2 py-1">Job order</th><th class="px-2 py-1 text-right">Total</th><th class="px-2 py-1 text-right">Unpaid</th><th class="px-2 py-1 text-right">Not accounted</th><th class="px-2 py-1">Likely reason</th></tr>
+                            </thead>
+                            <tbody class="divide-y divide-red-100">
+                                @foreach($sales['off_orders'] as $off)
+                                    <tr>
+                                        <td class="px-2 py-1 font-medium">{{ $off['job_order_number'] }}</td>
+                                        <td class="px-2 py-1 text-right">{{ $peso($off['total']) }}</td>
+                                        <td class="px-2 py-1 text-right">{{ $peso($off['balance']) }}</td>
+                                        <td class="px-2 py-1 text-right font-semibold text-red-700">{{ $peso($off['gap']) }}</td>
+                                        <td class="px-2 py-1">{{ $off['reason'] }}</td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                @endif
             @endunless
         </section>
 
