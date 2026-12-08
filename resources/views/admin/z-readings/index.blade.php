@@ -103,6 +103,14 @@
                                     <a href="{{ route('admin.z-readings.summary-pdf', $history) }}" target="_blank" title="Short PDF" aria-label="Short PDF" class="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border hover:bg-smoke dark:border-gray-800 dark:hover:bg-gray-950">
                                         <span data-lucide="receipt" class="h-4 w-4"></span>
                                     </a>
+                                    @if(auth()->user()->isSuperAdmin())
+                                        <form method="POST" action="{{ route('admin.z-readings.destroy', $history) }}" onsubmit="return confirm('Delete Z-Reading {{ $history->reading_number }}? The day will need to be closed again.')">
+                                            @csrf @method('DELETE')
+                                            <button type="submit" title="Delete" aria-label="Delete" class="inline-flex h-8 w-8 items-center justify-center rounded-md border border-red-300 text-red-600 hover:bg-red-50 dark:border-red-900 dark:hover:bg-red-950">
+                                                <span data-lucide="trash-2" class="h-4 w-4"></span>
+                                            </button>
+                                        </form>
+                                    @endif
                                 </div>
                             </td>
                         </tr>

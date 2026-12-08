@@ -250,8 +250,7 @@
                 <tr><th colspan="2" class="section-title">Cash Drawer</th></tr>
                 <tr><td>Cash Collections + Cash In</td><td class="right">{{ $money($cashOnHand) }}</td></tr>
                 <tr><td>Store Cash Expenses</td><td class="right">{{ $money($storeCashExpenses) }}</td></tr>
-                <tr><td>Cash Out (incl. bank deposits)</td><td class="right">{{ $money(data_get($details, 'expense_breakdown.money_movements.cash_out', 0)) }}</td></tr>
-                <tr><td>Bank Deposits (bag + extra)</td><td class="right">{{ $money(data_get($details, 'expense_breakdown.money_movements.bank_deposits', 0)) }}</td></tr>
+                <tr><td>Cash Out (owner took cash)</td><td class="right">{{ $money(data_get($details, 'expense_breakdown.money_movements.cash_out', 0)) }}</td></tr>
                 <tr class="yellow"><td>Expected Cash Drawer</td><td class="right">{{ $money($reading->expected_cash_drawer_amount) }}</td></tr>
             </table>
             <table class="stack">
@@ -277,11 +276,9 @@
                     <tr><th colspan="3" class="section-title">Closing steps — {{ $reading->status === 'balanced' ? 'BALANCED' : 'WITH OVER/SHORT' }}</th></tr>
                     <tr><td style="width:18%;">1 Sales</td><td colspan="2" class="right">{{ $money($details['daily_total_sales']) }}</td></tr>
                     <tr><td>2 Machines</td><td colspan="2" class="right">{{ $machineOff ? $machineOff.' machine(s) off' : 'All machines OK' }}{{ $reading->machines_checked === null ? '' : ($reading->machines_checked ? ' · Checked on machines' : ' · Not checked on machines') }}</td></tr>
-                    <tr><td>3 Cash drawer</td><td>Opening {{ $money($reading->opening_float) }} · Should be {{ $money($reading->expected_cash_drawer_amount) }} · Counted {{ $money($reading->actual_cash_amount) }}</td><td class="right" style="width:14%;">{{ $diffText($reading->cash_diff) }}</td></tr>
+                    <tr><td>3 Cash drawer</td><td>Starting money {{ $money($reading->opening_float) }} · Should be {{ $money($reading->expected_cash_drawer_amount) }} · Counted {{ $money($reading->actual_cash_amount) }}</td><td class="right" style="width:14%;">{{ $diffText($reading->cash_diff) }}</td></tr>
                     <tr><td>4 GCash</td><td>Last Z {{ $money($reading->gcash_opening) }} · Should be {{ $money($reading->expected_gcash_amount) }} · App {{ $money($reading->actual_gcash_amount) }}@if($reading->gcash_transfer_amount) · Sent to bank {{ $money($reading->gcash_transfer_amount) }} (fee {{ $money($reading->gcash_transfer_fee) }}, ref {{ $reading->gcash_transfer_ref }})@endif</td><td class="right">{{ $diffText($reading->gcash_diff) }}</td></tr>
-                    <tr><td>5 Bank deposit</td><td>Bag {{ $money($reading->bag_due) }}@if($reading->deposit_carried_over) · Not deposited, carried to tonight's bag @elseif((float) $reading->bag_due > 0) · Slip {{ $money($reading->deposit_slip_amount) }} #{{ $reading->deposit_slip_ref }}@endif</td><td class="right">{{ (float) $reading->bag_due <= 0 ? 'No bag' : ($reading->deposit_carried_over ? 'Carried' : $diffText($reading->deposit_diff)) }}</td></tr>
-                    <tr class="yellow"><td>Float for tomorrow</td><td colspan="2" class="right">{{ $money($reading->float_for_tomorrow) }}</td></tr>
-                    <tr class="yellow"><td>Deposit bag sealed</td><td colspan="2" class="right">{{ $money($reading->deposit_bag_amount) }}</td></tr>
+                    <tr class="yellow"><td>Cash taken at closing</td><td colspan="2" class="right">{{ $money($reading->actual_cash_amount) }}</td></tr>
                     <tr><td>Closed by</td><td colspan="2" class="right">{{ $reading->closer?->name ?? $reading->signature_name }} · {{ $reading->closed_at?->format('M d, Y h:i A') }}</td></tr>
                 </table>
             @else

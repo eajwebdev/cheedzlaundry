@@ -7,13 +7,14 @@ use Illuminate\Database\Eloquent\Model;
 class MoneyMovement extends Model
 {
     public const TYPES = [
-        'bank_deposit' => ['label' => 'Bank deposit', 'direction' => 'out'],
         'owner_out' => ['label' => 'Owner took cash', 'direction' => 'out'],
         'owner_in' => ['label' => 'Owner added cash', 'direction' => 'in'],
     ];
 
     // Older vouchers (and accounts-payable cash funding / repayments) keep their type.
+    // bank_deposit: removed (all cash is taken at closing); only its drawer_amount left the drawer.
     public const LEGACY_TYPES = [
+        'bank_deposit' => ['label' => 'Bank deposit (old)', 'direction' => 'out'],
         'deposit' => ['label' => 'Cash In', 'direction' => 'in'],
         'withdraw' => ['label' => 'Cash Out', 'direction' => 'out'],
         'owner_cash_in' => ['label' => 'Cash In', 'direction' => 'in'],
@@ -32,7 +33,6 @@ class MoneyMovement extends Model
         'reference_no',
         'bank_name',
         'description',
-        'bag_amount',
         'drawer_amount',
         'person_name',
         'photo_path',
@@ -44,7 +44,6 @@ class MoneyMovement extends Model
     protected $casts = [
         'movement_date' => 'date',
         'amount' => 'decimal:2',
-        'bag_amount' => 'decimal:2',
         'drawer_amount' => 'decimal:2',
         'voided_at' => 'datetime',
     ];
@@ -59,7 +58,7 @@ class MoneyMovement extends Model
         return $this->belongsTo(User::class, 'recorded_by');
     }
 
-    /** Signed effect on the cash drawer. The bag part of a bank deposit was never in the drawer. */
+    /** Signed effect on the cash drawer. */
     public function drawerEffect(): float
     {
         if ($this->voided_at) {

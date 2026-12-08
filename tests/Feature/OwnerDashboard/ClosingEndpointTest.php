@@ -105,14 +105,6 @@ class ClosingEndpointTest extends TestCase
         $this->assertSame(['1dry', '2wash', '2dry'], array_map(fn ($m) => $m['machine_no'].$m['type'], $view['machines']));
     }
 
-    public function test_bank_deposit_message(): void
-    {
-        $view = ClosingView::from($this->closing($this->a, '2026-11-20', ['deposit_diff' => -300]));
-
-        $this->assertSame('difference', $view['status']);
-        $this->assertSame(['Bank deposit ₱300 short — check the deposit slip'], $view['failed_checks']);
-    }
-
     public function test_titan_label(): void
     {
         $this->a->update(['machine_count' => 5, 'titan_machine_numbers' => [5]]);
@@ -161,15 +153,15 @@ class ClosingEndpointTest extends TestCase
 
     public function test_overview_summary_counts_and_sums(): void
     {
-        $this->closing($this->a, '2026-11-18', ['deposit_bag_amount' => 5000]);
-        $this->closing($this->a, '2026-11-19', ['deposit_bag_amount' => 5000, 'cash_diff' => -120, 'status' => 'with_over_short']);
-        $this->closing($this->a, '2026-11-20', ['deposit_bag_amount' => 5000, 'gcash_transfer_amount' => 1000, 'machine_counters' => $this->dryerOver()]);
+        $this->closing($this->a, '2026-11-18', ['actual_cash_amount' => 5000]);
+        $this->closing($this->a, '2026-11-19', ['actual_cash_amount' => 5000, 'cash_diff' => -120, 'status' => 'with_over_short']);
+        $this->closing($this->a, '2026-11-20', ['actual_cash_amount' => 5000, 'gcash_transfer_amount' => 1000, 'machine_counters' => $this->dryerOver()]);
 
         $this->api('owner-dashboard.api.overview', ['from' => '2026-11-18', 'to' => '2026-11-20'])
             ->assertOk()
             ->assertJsonPath('closings.summary', [
                 'count' => 3, 'balanced' => 1, 'with_difference' => 2, 'cash_over_short' => -120,
-                'cash_deposited' => 15000, 'gcash_sent_to_bank' => 1000,
+                'cash_taken' => 15000, 'gcash_sent_to_bank' => 1000,
             ]);
     }
 
@@ -198,7 +190,7 @@ class ClosingEndpointTest extends TestCase
     {
         $preparer = User::factory()->create(['name' => 'Ben']);
         $this->closing($this->a, '2026-11-20', [
-            'cash_diff' => -120, 'deposit_bag_amount' => 5000, 'float_for_tomorrow' => 500, 'gcash_transfer_amount' => 1000,
+            'cash_diff' => -120, 'actual_cash_amount' => 1880, 'gcash_transfer_amount' => 1000,
             'expected_gcash_amount' => 3000, 'actual_gcash_amount' => 3000, 'gcash_diff' => 0, 'prepared_by' => $preparer->id,
         ]);
 
@@ -209,8 +201,8 @@ class ClosingEndpointTest extends TestCase
             ->assertJsonPath('closings.full.0.closed_by', 'Ben')
             ->assertJsonPath('closings.full.0.status', 'difference')
             ->assertJsonPath('closings.full.0.gcash', ['expected' => 3000, 'counted' => 3000, 'difference' => 0])
-            ->assertJsonPath('closings.full.0.envelope_amount', 5000)
-            ->assertJsonPath('closings.full.0.shop_cash_left', 500)
+            ->assertJsonPath('closings.full.0.cash_taken', 1880)
+            ->assertJsonMissingPath('closings.full.0.envelope_amount')
             ->assertJsonPath('closings.full.0.gcash_sent_to_bank', 1000)
             ->assertJsonPath('closings.full.0.failed_checks', ['Cash ₱120 short — recount, check expenses']);
         $this->assertCount(1, $res->json('closings.full'));

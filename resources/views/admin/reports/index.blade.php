@@ -127,7 +127,7 @@
             @endforeach
         </div>
         <p class="mt-3 text-xs text-muted">
-            Drawer = cash collected + cash in/owner cash funding - store-cash expenses - cash out (including bank deposits, remittances, and payable repayments). Bank deposits transfer drawer cash to the bank without creating sales.
+            Drawer = starting money + cash collected + owner added cash - drawer-cash expenses - owner took cash. All the cash is taken at each closing.
         </p>
     </div>
 

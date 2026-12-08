@@ -325,12 +325,7 @@ class ExpenseController extends Controller
             throw ValidationException::withMessages(['amount' => 'Enter how much was paid.']);
         }
 
-        $keepsReceipt = $existing?->receipt_path && ! $request->boolean('remove_receipt');
-        if (array_diff($paidWith, ['owner']) && ! $request->hasFile('receipt') && ! $keepsReceipt) {
-            throw ValidationException::withMessages(['receipt' => $salaryExpense
-                ? 'Add a photo of the signed payslips or payroll sheet.'
-                : 'Add a photo of the receipt. No receipt? Take a photo of the item and explain in the remarks.']);
-        }
+        // The receipt / bill photo is optional for every expense and bill.
 
         foreach ($parts as $source => $amount) {
             $validated[$source.'_amount'] = $amount;
@@ -383,7 +378,7 @@ class ExpenseController extends Controller
         }
 
         if (! $day['opening']) {
-            throw ValidationException::withMessages(['split.drawer' => 'Open the shop in Shop Cash first: count the float.']);
+            throw ValidationException::withMessages(['split.drawer' => 'Open the shop in Shop Cash first: count the starting money.']);
         }
 
         if (! $request->boolean('confirm_drawer')) {

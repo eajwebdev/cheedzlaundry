@@ -378,6 +378,7 @@ Route::middleware(['auth', 'not.rider', 'settings.completed', 'system.maintenanc
             Route::post('/z-readings', [ZReadingController::class, 'store'])->name('z-readings.store');
             Route::get('/z-readings/{zReading}/pdf', [ZReadingController::class, 'pdf'])->name('z-readings.pdf');
             Route::get('/z-readings/{zReading}/summary-pdf', [ZReadingController::class, 'summaryPdf'])->name('z-readings.summary-pdf');
+            Route::delete('/z-readings/{zReading}', [ZReadingController::class, 'destroy'])->name('z-readings.destroy');
         });
 
         Route::middleware('menu.access:petty_cash')->group(function () {
@@ -389,6 +390,7 @@ Route::middleware(['auth', 'not.rider', 'settings.completed', 'system.maintenanc
             Route::post('/petty-cash/expenses/{expense}/dispute', [PettyCashController::class, 'disputeExpense'])->name('petty-cash.expenses.dispute');
             Route::get('/petty-cash/{moneyMovement}/photo', [PettyCashController::class, 'photo'])->name('petty-cash.photo');
             Route::delete('/petty-cash/{moneyMovement}', [PettyCashController::class, 'destroy'])->name('petty-cash.destroy');
+            Route::delete('/petty-cash/{moneyMovement}/force', [PettyCashController::class, 'forceDestroy'])->name('petty-cash.force-destroy');
         });
 
         Route::middleware('menu.access:compose_sms')->group(function () {

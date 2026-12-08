@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\BranchExpense;
 use App\Models\Branch;
-use App\Models\CashOpening;
 use App\Models\CycleRecord;
 use App\Models\InventoryMovement;
 use App\Support\Activity;
@@ -166,10 +165,6 @@ class ZReadingController extends Controller
             'gcash_transfer_amount' => ['nullable', 'numeric', 'min:0', 'max:999999999.99'],
             'gcash_transfer_fee' => ['nullable', 'numeric', 'min:0', 'max:999999.99'],
             'gcash_transfer_ref' => ['nullable', 'string', 'max:50'],
-            'deposit_carried_over' => ['nullable', 'boolean'],
-            'deposit_slip_amount' => ['nullable', 'numeric', 'min:0', 'max:999999999.99'],
-            'deposit_slip_ref' => ['nullable', 'string', 'max:50'],
-            'float_for_tomorrow' => ['nullable', 'numeric', 'min:0', 'max:999999999.99'],
             'machine_counters' => ['nullable', 'array'],
             'machines_checked' => ['nullable', 'boolean'],
             'machine_counters.*.*.count' => ['nullable', 'integer', 'min:0', 'max:999999'],
@@ -263,11 +258,6 @@ class ZReadingController extends Controller
                 // No bank step: staff never enter or see a bank balance.
                 'expected_bank_amount' => 0,
                 'actual_bank_amount' => 0,
-                'bag_due' => $closing['bag_due'],
-                'deposit_carried_over' => $steps['deposit']['carried'],
-                'deposit_slip_amount' => $steps['deposit']['slip_amount'],
-                'deposit_slip_ref' => $steps['deposit']['slip_ref'],
-                'deposit_diff' => $steps['deposit']['diff'],
                 'expected_total_amount' => round($steps['cash']['expected'] + $steps['gcash']['expected'], 2),
                 'actual_total_amount' => round($steps['cash']['actual'] + $steps['gcash']['actual'], 2),
                 'over_short_amount' => round($steps['cash']['diff'] + $steps['gcash']['diff'], 2),
@@ -280,8 +270,6 @@ class ZReadingController extends Controller
                 // An admin edit keeps who closed the day; the edit itself is in the activity log.
                 'closed_by' => $existing ? $reading->closed_by : $user->id,
                 'closed_at' => $existing ? $reading->closed_at : $closedAt,
-                'float_for_tomorrow' => $steps['float_for_tomorrow'],
-                'deposit_bag_amount' => $steps['deposit_bag_amount'],
                 'cash_opening_id' => $shopCash['opening']?->id ?? $reading->cash_opening_id,
             ]);
             $reading->save();
@@ -309,6 +297,42 @@ class ZReadingController extends Controller
         }
         if ($steps['status'] === 'with_over_short') {
             ShopCash::alert($request, $reading, $branchId, "Z-Reading {$reading->reading_number} saved with over/short: ".$steps['off_summary'].'.');
+        }
+
+        return redirect()
+            ->route('admin.z-readings.index', ['branch_id' => $branchId, 'business_date' => $businessDate])
+            ->with('success', $message);
+    }
+
+    /** Super admin only: removes a saved Z so the day can be closed again. Later Zs re-carry their GCash opening. */
+    public function destroy(Request $request, ZReading $zReading)
+    {
+        abort_unless($request->user()->isSuperAdmin(), 403);
+
+        $branchId = (int) $zReading->branch_id;
+        $businessDate = $zReading->business_date->toDateString();
+        $number = $zReading->reading_number;
+
+        $changed = DB::transaction(function () use ($request, $zReading, $branchId, $businessDate): array {
+            CycleRecord::query()->where('notes', self::AUTO_CYCLE_NOTE.$zReading->reading_number.': not clicked in POS')->delete();
+            Activity::log($request, 'z_reading_deleted', $zReading, [
+                'before' => collect($zReading->getAttributes())->except(['created_at', 'updated_at'])->all(),
+            ], $branchId);
+            $zReading->delete();
+
+            $previous = ZReading::query()
+                ->where('branch_id', $branchId)
+                ->whereDate('business_date', '<', $businessDate)
+                ->latest('business_date')
+                ->latest('id')
+                ->first();
+
+            return $previous ? $this->recalculateFollowing($request, $previous) : [];
+        });
+
+        $message = "Z-Reading {$number} deleted.";
+        if ($changed !== []) {
+            $message .= ' Openings recalculated for: '.implode(', ', $changed).'.';
         }
 
         return redirect()
@@ -551,7 +575,6 @@ class ZReadingController extends Controller
                 'money_movements' => [
                     'cash_in' => $financial['cash_in'],
                     'cash_out' => $financial['cash_out'],
-                    'bank_deposits' => $financial['bank_deposits'],
                     'items' => $moneyMovements->map(fn (MoneyMovement $movement) => [
                         'id' => $movement->id,
                         'type' => $movement->type,
@@ -660,7 +683,7 @@ class ZReadingController extends Controller
         return round($total, 2);
     }
 
-    /** Everything the 5 steps need that staff do not type: carried openings, POS totals, gates. */
+    /** Everything the 4 steps need that staff do not type: GCash opening, POS totals, gates. */
     private function closing(Branch $branch, string $date, array $summary): array
     {
         $branchId = (int) $branch->id;
@@ -684,14 +707,6 @@ class ZReadingController extends Controller
             ])->filter()->min();
             $missedDate = $firstSale ? Carbon::parse($firstSale)->toDateString() : null;
         }
-
-        $bagDeposits = MoneyMovement::query()
-            ->where('branch_id', $branchId)
-            ->whereDate('movement_date', $date)
-            ->where('type', 'bank_deposit')
-            ->whereNull('voided_at')
-            ->where('bag_amount', '>', 0)
-            ->get(['bag_amount', 'reference_no']);
 
         // Today's orders charged to a customer account (PO / monthly billing) are paid, but not in cash or GCash.
         $account = round((float) Payment::query()
@@ -720,9 +735,6 @@ class ZReadingController extends Controller
             // Owner money into the wallet, and payables paid out of it (Accounts Payable).
             'gcash_funding' => (float) data_get($summary, 'expense_breakdown.accounts_payable.gcash_funding', 0),
             'gcash_repayments' => (float) data_get($summary, 'expense_breakdown.accounts_payable.gcash_repayments', 0),
-            'bag_due' => (float) $shopCash['bag_due'],
-            'bag_deposited' => round((float) $bagDeposits->sum('bag_amount'), 2),
-            'bag_refs' => $bagDeposits->pluck('reference_no')->filter()->implode(', '),
             'system_cycles' => $this->machineCycleCounts($summary),
             'missed_date' => $missedDate,
             'sales' => [
@@ -743,7 +755,7 @@ class ZReadingController extends Controller
     /**
      * Server copy of the page's step math (never trust the client).
      * Returns the computed step results plus the blockers as validation errors.
-     * A machine, cash, GCash or slip that does not match is saved as it is; it never blocks.
+     * A machine, cash or GCash that does not match is saved as it is; it never blocks.
      */
     private function steps(Branch $branch, array $closing, array $input): array
     {
@@ -810,37 +822,10 @@ class ZReadingController extends Controller
         $expectedGcash = round((float) $gcashOpening + $closing['gcash_payments'] + $closing['gcash_funding'] - $closing['gcash_expenses'] - $closing['gcash_repayments'] - (float) $transferAmount - $transferFee, 2);
         $gcashDiff = round((float) $actualGcash - $expectedGcash, 2);
 
-        // Step 5 · Bank deposit (last night's sealed bag)
-        $bagDue = $closing['bag_due'];
-        $carried = $bagDue > 0 && filter_var($input['deposit_carried_over'] ?? false, FILTER_VALIDATE_BOOLEAN);
-        $slipAmount = $bagDue > 0 && ! $carried ? $number($input['deposit_slip_amount'] ?? null) : null;
-        $slipRef = $bagDue > 0 && ! $carried && filled($input['deposit_slip_ref'] ?? null) ? trim($input['deposit_slip_ref']) : null;
-        $depositDiff = 0.0;
-        if ($bagDue > 0 && ! $carried) {
-            if ($slipAmount === null) {
-                $errors['deposit_slip_amount'] = 'Enter the amount on the deposit slip, or tick "Not deposited today".';
-            }
-            if (! $slipRef) {
-                $errors['deposit_slip_ref'] = 'Enter the slip / reference #.';
-            }
-            $depositDiff = round((float) $slipAmount - $bagDue, 2);
-        }
-
-        // Close the day
-        $float = $number($input['float_for_tomorrow'] ?? null);
-        if ($float === null) {
-            $errors['float_for_tomorrow'] = 'Enter the float left in the drawer for tomorrow.';
-        } elseif ($float != floor($float)) {
-            // Tomorrow's opening count has no 25¢ coin.
-            $errors['float_for_tomorrow'] = 'Leave a whole-peso float (no centavos).';
-        } elseif ($float > $actualCash) {
-            $errors['float_for_tomorrow'] = 'The float for tomorrow cannot be more than the cash counted ('.ShopCash::money($actualCash).').';
-        }
-
+        // Close the day: all the counted cash is taken. Tomorrow's starting money is counted in Shop Cash.
         $off = collect([
             'Cash' => $cashDiff,
             'GCash' => $gcashDiff,
-            'Deposit slip' => $depositDiff,
         ])->reject(fn ($diff) => $balanced($diff))
             ->map(fn ($diff, $step) => $step.' '.($diff > 0 ? 'over ' : 'short ').ShopCash::money(abs($diff)));
 
@@ -860,9 +845,6 @@ class ZReadingController extends Controller
                 'transfer_fee' => $transferFee,
                 'transfer_ref' => $transferRef,
             ],
-            'deposit' => ['carried' => $carried, 'slip_amount' => $slipAmount, 'slip_ref' => $slipRef, 'diff' => $depositDiff],
-            'float_for_tomorrow' => (float) $float,
-            'deposit_bag_amount' => round($actualCash - (float) $float + ($carried ? $bagDue : 0), 2),
             'status' => $off->isEmpty() ? 'balanced' : 'with_over_short',
             'off_summary' => $off->implode(', '),
             'sales' => $closing['sales'],
@@ -969,8 +951,7 @@ class ZReadingController extends Controller
     }
 
     /**
-     * After an admin edits a Z, every later Z's openings (GCash, bag) and the
-     * Shop Cash openings that expect its float are carried forward again.
+     * After an admin edits a Z, every later Z's GCash opening is carried forward again.
      *
      * @return list<string> reading numbers that changed
      */
@@ -986,25 +967,18 @@ class ZReadingController extends Controller
             ->get();
 
         foreach ($later as $reading) {
-            $this->syncShopCashOpenings($previous, $reading->business_date->toDateString());
-
             if ($reading->status !== null) {
                 // After a pre-rebuild Z the admin typed this Z's GCash opening; keep it.
                 $gcashOpening = $previous->status === null ? (float) $reading->gcash_opening : (float) $previous->actual_gcash_amount;
-                $bagDue = (float) ($previous->deposit_bag_amount ?? 0);
                 $expectedGcash = round((float) $reading->expected_gcash_amount - (float) $reading->gcash_opening + $gcashOpening, 2);
                 $gcashDiff = round((float) $reading->actual_gcash_amount - $expectedGcash, 2);
-                $depositDiff = $reading->deposit_carried_over || $bagDue <= 0 ? 0.0 : round((float) $reading->deposit_slip_amount - $bagDue, 2);
                 $reading->fill([
                     'gcash_opening' => $gcashOpening,
                     'expected_gcash_amount' => $expectedGcash,
                     'gcash_diff' => $gcashDiff,
-                    'bag_due' => $bagDue,
-                    'deposit_diff' => $depositDiff,
-                    'deposit_bag_amount' => round((float) $reading->deposit_bag_amount + ($reading->deposit_carried_over ? $bagDue - (float) $reading->bag_due : 0), 2),
                     'expected_total_amount' => round((float) $reading->expected_cash_drawer_amount + $expectedGcash, 2),
                     'over_short_amount' => round((float) $reading->cash_diff + $gcashDiff, 2),
-                    'status' => collect([(float) $reading->cash_diff, $gcashDiff, $depositDiff])->every(fn ($diff) => abs($diff) < 0.005) ? 'balanced' : 'with_over_short',
+                    'status' => collect([(float) $reading->cash_diff, $gcashDiff])->every(fn ($diff) => abs($diff) < 0.005) ? 'balanced' : 'with_over_short',
                 ]);
                 if ($reading->isDirty()) {
                     $becameOff = $reading->isDirty('status') && $reading->status === 'with_over_short';
@@ -1018,27 +992,8 @@ class ZReadingController extends Controller
 
             $previous = $reading;
         }
-        $this->syncShopCashOpenings($previous, null);
 
         return $changed;
-    }
-
-    private function syncShopCashOpenings(ZReading $previous, ?string $untilDate): void
-    {
-        if ($previous->float_for_tomorrow === null) {
-            return;
-        }
-
-        CashOpening::query()
-            ->where('branch_id', $previous->branch_id)
-            ->whereDate('business_date', '>', $previous->business_date->toDateString())
-            ->when($untilDate, fn ($query) => $query->whereDate('business_date', '<=', $untilDate))
-            ->get()
-            ->each(fn (CashOpening $opening) => $opening->update([
-                'expected_float' => $previous->float_for_tomorrow,
-                'difference' => round((float) $opening->counted_amount - (float) $previous->float_for_tomorrow, 2),
-                'bag_due' => $previous->deposit_bag_amount ?? 0,
-            ]));
     }
 
     private function machineCycleCounts(array $summary): array

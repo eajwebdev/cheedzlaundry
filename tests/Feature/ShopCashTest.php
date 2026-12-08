@@ -61,38 +61,58 @@ class ShopCashTest extends TestCase
         $this->attendant = User::factory()->create(['role' => 'cashier', 'branch_id' => $this->branch->id, 'access' => $access]);
         $this->admin = User::factory()->create(['role' => 'admin', 'branch_id' => $this->branch->id, 'access' => $access]);
 
-        // Last night's Z left ₱136 in the drawer and ₱1,500 in the sealed bag.
+        // Last night's Z: all its cash was taken at closing.
         ZReading::query()->create([
             'branch_id' => $this->branch->id,
             'reading_number' => 'ZR-PREV',
             'business_date' => '2026-11-05',
             'signature_name' => 'Cashier',
-            'float_for_tomorrow' => 136,
-            'deposit_bag_amount' => 1500,
         ]);
     }
 
-    public function test_matching_count_opens_without_a_reason(): void
+    public function test_starting_money_opens_without_a_reason(): void
     {
         $this->open(['100' => 1, '20' => 1, '10' => 1, '5' => 1, '1' => 1])->assertSessionHasNoErrors();
 
         $opening = CashOpening::query()->sole();
         $this->assertSame('136.00', $opening->counted_amount);
-        $this->assertSame('0.00', $opening->difference);
-        $this->assertSame('1500.00', $opening->bag_due);
+        $this->assertSame(136.0, ShopCash::day($this->branch->id, self::DATE)['opening_float']);
         $this->assertDatabaseMissing('activity_logs', ['action' => 'shop_cash_alert']);
     }
 
-    public function test_short_count_needs_a_reason_and_alerts_the_owner(): void
+    public function test_any_starting_money_is_accepted_without_comparing_to_last_night(): void
     {
-        $short = ['100' => 1, '20' => 1, '5' => 1, '1' => 1]; // ₱126
+        // All cash is taken at closing: ₱126 is just today's starting money.
+        $this->open(['100' => 1, '20' => 1, '5' => 1, '1' => 1])->assertSessionHasNoErrors();
 
-        $this->open($short)->assertSessionHasErrors('reason');
-        $this->assertDatabaseCount('cash_openings', 0);
+        $opening = CashOpening::query()->sole();
+        $this->assertSame('126.00', $opening->counted_amount);
+        $this->assertDatabaseMissing('activity_logs', ['action' => 'shop_cash_alert']);
+        $this->assertSame(126.0, ShopCash::day($this->branch->id, self::DATE)['should_be']);
+    }
 
-        $this->open($short, ['reason' => 'Ten pesos missing'])->assertSessionHasNoErrors();
-        $this->assertSame('-10.00', CashOpening::query()->sole()->difference);
-        $this->assertStringContainsString('SHORT ₱10.00', ActivityLog::query()->where('action', 'shop_cash_alert')->sole()->properties['message']);
+    public function test_staff_can_open_the_first_day_without_an_admin(): void
+    {
+        ZReading::query()->delete();
+
+        $this->open(['500' => 2])->assertSessionHasNoErrors();
+        $this->assertSame('1000.00', CashOpening::query()->sole()->counted_amount);
+    }
+
+    public function test_bank_deposit_can_no_longer_be_recorded(): void
+    {
+        $this->openMatching();
+
+        $this->actingAs($this->attendant)->post(route('admin.petty-cash.store'), $this->day([
+            'type' => 'bank_deposit',
+            'bag_amount' => 1500,
+            'reference_no' => 'BDO-558213',
+            'photo' => UploadedFile::fake()->image('slip.jpg', 400, 300),
+        ]))->assertSessionHasErrors('type');
+        $this->assertDatabaseCount('money_movements', 0);
+        $this->actingAs($this->attendant)->get(route('admin.petty-cash.index'))
+            ->assertOk()
+            ->assertDontSee('Bank deposit to do today');
     }
 
     public function test_actions_and_z_save_are_locked_until_the_opening(): void
@@ -102,7 +122,7 @@ class ShopCashTest extends TestCase
             ->assertSessionHasErrors('opening');
 
         $this->actingAs($this->admin)
-            ->post(route('admin.z-readings.store'), $this->day(['business_date' => self::DATE, 'float_for_tomorrow' => 0]))
+            ->post(route('admin.z-readings.store'), $this->day(['business_date' => self::DATE]))
             ->assertSessionHasErrors('shop_cash');
         $this->assertDatabaseCount('money_movements', 0);
     }
@@ -208,66 +228,47 @@ class ShopCashTest extends TestCase
         $this->assertDatabaseCount('branch_expenses', 0);
     }
 
-    public function test_full_bag_deposit_leaves_the_drawer_unchanged(): void
+    public function test_owner_took_cash_leaves_the_drawer(): void
     {
         $this->openMatching();
         $this->cashSale(1678);
 
-        $this->deposit(['bag_amount' => 1500, 'drawer_amount' => 0])->assertSessionHasNoErrors();
+        $this->actingAs($this->attendant)
+            ->post(route('admin.petty-cash.store'), $this->day(['type' => 'owner_out', 'amount' => 1000, 'person_name' => 'Owner']))
+            ->assertSessionHasNoErrors();
 
-        $day = ShopCash::day($this->branch->id, self::DATE);
-        $this->assertSame(1814.0, $day['should_be']);
-        $this->assertSame('full', $day['bag_status']);
-        $this->assertSame(0.0, $day['bag_left']);
+        $this->assertSame(814.0, ShopCash::day($this->branch->id, self::DATE)['should_be']);
+        $this->actingAs($this->attendant)
+            ->post(route('admin.petty-cash.store'), $this->day(['type' => 'owner_out', 'amount' => 1000, 'person_name' => 'Owner']))
+            ->assertSessionHasErrors('amount');
     }
 
-    public function test_short_bag_deposit_needs_a_note_and_takes_the_extra_from_the_drawer(): void
-    {
-        $this->openMatching();
-        $this->cashSale(1678);
-
-        $this->deposit(['bag_amount' => 1400, 'drawer_amount' => 100])->assertSessionHasErrors('description');
-        $this->deposit(['bag_amount' => 1400, 'drawer_amount' => 100, 'description' => 'Bag was short'])->assertSessionHasNoErrors();
-
-        $day = ShopCash::day($this->branch->id, self::DATE);
-        $this->assertSame(1714.0, $day['should_be']);
-        $this->assertSame('short', $day['bag_status']);
-        $this->assertSame(100.0, $day['bag_difference']);
-        $this->assertSame('1500.00', MoneyMovement::query()->sole()->amount);
-        $this->assertDatabaseHas('activity_logs', ['action' => 'shop_cash_alert']);
-    }
-
-    public function test_deposit_without_reference_or_photo_cannot_be_saved(): void
-    {
-        $this->openMatching();
-
-        $this->deposit(['bag_amount' => 1500, 'reference_no' => null])->assertSessionHasErrors('reference_no');
-        $this->deposit(['bag_amount' => 1500, 'photo' => null])->assertSessionHasErrors('photo');
-        $this->assertDatabaseCount('money_movements', 0);
-    }
-
-    public function test_z_close_carries_the_float_and_bag_into_the_next_day(): void
+    public function test_z_close_takes_all_the_cash_and_the_next_day_starts_fresh(): void
     {
         $this->openMatching();
         $this->cashSale(1028); // drawer should be ₱1,164
 
         $this->actingAs($this->admin)
-            ->post(route('admin.z-readings.store'), $this->zPayload(1164, 500))
+            ->post(route('admin.z-readings.store'), $this->zPayload(1164))
             ->assertSessionHasNoErrors();
 
         $z = ZReading::query()->whereDate('business_date', self::DATE)->sole();
-        $this->assertSame('664.00', $z->deposit_bag_amount);
-        $this->assertSame('500.00', $z->float_for_tomorrow);
+        $this->assertSame('1164.00', $z->actual_cash_amount);
+        $this->assertSame('balanced', $z->status);
 
+        $this->travelTo('2026-11-07 08:00:00');
+        $this->actingAs($this->attendant)
+            ->post(route('admin.petty-cash.open'), ['branch_id' => $this->branch->id, 'movement_date' => '2026-11-07', 'denominations' => ['1000' => 2]])
+            ->assertSessionHasNoErrors();
         $tomorrow = ShopCash::day($this->branch->id, '2026-11-07');
-        $this->assertSame(500.0, $tomorrow['expected_float']);
-        $this->assertSame(664.0, $tomorrow['bag_left']);
+        $this->assertSame(2000.0, $tomorrow['should_be']);
+        $this->assertSame(2000.0, $tomorrow['opening_float']);
     }
 
     public function test_staff_cannot_change_a_day_after_its_z_is_saved(): void
     {
         $this->openMatching();
-        $this->actingAs($this->admin)->post(route('admin.z-readings.store'), $this->zPayload(136, 136))->assertSessionHasNoErrors();
+        $this->actingAs($this->admin)->post(route('admin.z-readings.store'), $this->zPayload(136))->assertSessionHasNoErrors();
 
         $this->actingAs($this->attendant)
             ->post(route('admin.petty-cash.store'), $this->day(['type' => 'owner_in', 'amount' => 100, 'person_name' => 'Owner']))
@@ -293,12 +294,41 @@ class ShopCashTest extends TestCase
             ->assertSee('Record Expense');
     }
 
-    public function test_same_deposit_slip_cannot_be_saved_twice(): void
+    public function test_only_super_admin_can_delete_a_movement_for_good(): void
     {
         $this->openMatching();
-        $this->deposit(['bag_amount' => 1500])->assertSessionHasNoErrors();
-        $this->deposit(['bag_amount' => 1500])->assertSessionHasErrors('reference_no');
-        $this->assertDatabaseCount('money_movements', 1);
+        $this->actingAs($this->attendant)
+            ->post(route('admin.petty-cash.store'), $this->day(['type' => 'owner_in', 'amount' => 100, 'person_name' => 'Owner']))
+            ->assertSessionHasNoErrors();
+        $movement = MoneyMovement::query()->sole();
+        $superAdmin = User::factory()->create(['role' => 'super_admin']);
+
+        $this->actingAs($this->attendant)->delete(route('admin.petty-cash.force-destroy', $movement))->assertForbidden();
+        $this->actingAs($this->admin)->delete(route('admin.petty-cash.force-destroy', $movement))->assertForbidden();
+        $this->actingAs($superAdmin)->get(route('admin.petty-cash.index', ['branch_id' => $this->branch->id]))
+            ->assertOk()
+            ->assertSee(route('admin.petty-cash.force-destroy', $movement));
+        $this->actingAs($superAdmin)->delete(route('admin.petty-cash.force-destroy', $movement))->assertRedirect();
+
+        $this->assertNull($movement->fresh());
+        $this->assertSame(136.0, ShopCash::day($this->branch->id, self::DATE)['should_be']);
+        $this->assertTrue(ActivityLog::query()->where('action', 'shop_cash_movement_deleted')->exists());
+    }
+
+    public function test_only_super_admin_can_delete_a_z_reading(): void
+    {
+        $z = ZReading::query()->sole();
+        $superAdmin = User::factory()->create(['role' => 'super_admin']);
+
+        $this->actingAs($this->attendant)->delete(route('admin.z-readings.destroy', $z))->assertForbidden();
+        $this->actingAs($this->admin)->delete(route('admin.z-readings.destroy', $z))->assertForbidden();
+        $this->actingAs($superAdmin)->get(route('admin.z-readings.index', ['branch_id' => $this->branch->id]))
+            ->assertOk()
+            ->assertSee(route('admin.z-readings.destroy', $z));
+        $this->actingAs($superAdmin)->delete(route('admin.z-readings.destroy', $z))->assertRedirect();
+
+        $this->assertNull($z->fresh());
+        $this->assertTrue(ActivityLog::query()->where('action', 'z_reading_deleted')->exists());
     }
 
     public function test_double_tapped_open_gives_a_message_not_an_error_page(): void
@@ -311,11 +341,26 @@ class ShopCashTest extends TestCase
     public function test_opening_cannot_be_removed_once_cash_moved_or_the_z_is_saved(): void
     {
         $this->openMatching();
-        $this->deposit(['bag_amount' => 1500])->assertSessionHasNoErrors();
+        $this->actingAs($this->attendant)
+            ->post(route('admin.petty-cash.store'), $this->day(['type' => 'owner_out', 'amount' => 100, 'person_name' => 'Owner']))
+            ->assertSessionHasNoErrors();
         $opening = CashOpening::query()->sole();
 
         $this->actingAs($this->admin)->delete(route('admin.petty-cash.reopen', $opening))->assertSessionHasErrors('opening');
         $this->assertModelExists($opening);
+    }
+
+    public function test_expense_and_bill_save_without_a_receipt_photo(): void
+    {
+        $this->openMatching();
+        $this->cashSale(1678);
+
+        $this->actingAs($this->attendant)->post(route('admin.expenses.store'), $this->expense(['receipt' => null, 'confirm_drawer' => 1]))
+            ->assertSessionHasNoErrors();
+        $this->actingAs($this->attendant)->post(route('admin.expenses.store'), $this->expense(['receipt' => null, 'paid_with' => 'gcash', 'title' => 'GCash supplies']))
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame(2, BranchExpense::query()->whereNull('receipt_path')->count());
     }
 
     public function test_staff_cannot_add_an_expense_to_a_closed_day(): void
@@ -362,15 +407,6 @@ class ShopCashTest extends TestCase
         return $this->actingAs($this->attendant)->post(route('admin.petty-cash.open'), $this->day(['denominations' => $denominations] + $extra));
     }
 
-    private function deposit(array $overrides)
-    {
-        return $this->actingAs($this->attendant)->post(route('admin.petty-cash.store'), $this->day(array_merge([
-            'type' => 'bank_deposit',
-            'reference_no' => 'BDO-558213',
-            'photo' => UploadedFile::fake()->image('slip.jpg', 400, 300),
-        ], $overrides)));
-    }
-
     private function day(array $data): array
     {
         return ['branch_id' => $this->branch->id, 'movement_date' => self::DATE] + $data;
@@ -388,17 +424,14 @@ class ShopCashTest extends TestCase
         ], $overrides);
     }
 
-    private function zPayload(float $counted, float $float = 0): array
+    private function zPayload(float $counted): array
     {
         return [
             'branch_id' => $this->branch->id,
             'business_date' => self::DATE,
             'cash_count' => ['1' => (int) $counted],
-            'float_for_tomorrow' => $float,
             'gcash_opening' => 0, // previous Z is pre-rebuild: admin sets the wallet once
             'actual_gcash_amount' => 0,
-            'deposit_slip_amount' => 1500,
-            'deposit_slip_ref' => 'BDO-558213',
         ];
     }
 

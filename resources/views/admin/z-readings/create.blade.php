@@ -30,11 +30,6 @@
         'transferAmount' => old('gcash_transfer_amount', $reading?->gcash_transfer_amount ?? ''),
         'transferFee' => old('gcash_transfer_fee', $reading && (float) $reading->gcash_transfer_fee > 0 ? $reading->gcash_transfer_fee : ''),
         'transferRef' => old('gcash_transfer_ref', $reading?->gcash_transfer_ref ?? ''),
-        'bagDue' => $closing['bag_due'],
-        'carried' => (bool) old('deposit_carried_over', $reading?->deposit_carried_over ?? false),
-        'slipAmount' => old('deposit_slip_amount', $reading?->deposit_slip_amount ?? ($closing['bag_deposited'] > 0 ? $closing['bag_deposited'] : '')),
-        'slipRef' => old('deposit_slip_ref', $reading?->deposit_slip_ref ?? $closing['bag_refs']),
-        'floatForTomorrow' => old('float_for_tomorrow', $reading?->float_for_tomorrow ?? ''),
         'remarks' => old('remarks', $reading?->remarks ?? ''),
         'editReason' => old('edit_reason', ''),
         'editing' => (bool) $editing,
@@ -62,7 +57,7 @@
 function zReading(state, chips) {
     return {
         ...state,
-        open: { 2: true, 3: true, 4: true, 5: true },
+        open: { 2: true, 3: true, 4: true },
         goTo(step) {
             if (step > 1) this.open[step] = true;
             this.$nextTick(() => document.getElementById('step-' + step).scrollIntoView({ behavior: 'smooth', block: 'center' }));
@@ -116,16 +111,6 @@ function zReading(state, chips) {
             return Number(this.gcashOpening || 0) + this.gcashPayments + this.gcashFunding - this.gcashExpenses - this.gcashRepayments
                 - (this.transfer ? Number(this.transferAmount || 0) + Number(this.transferFee || 0) : 0);
         },
-        depositBag() {
-            return this.actualCash() - Number(this.floatForTomorrow || 0) + (this.carried && this.bagDue > 0 ? this.bagDue : 0);
-        },
-        floatError() {
-            if (this.empty(this.floatForTomorrow)) return '';
-            if (Number(this.floatForTomorrow) < 0) return 'The float cannot be negative.';
-            if (Number(this.floatForTomorrow) % 1 !== 0) return 'Leave a whole-peso float (no centavos).';
-            if (Number(this.floatForTomorrow) > this.actualCash() + 0.004) return 'The float cannot be more than the cash counted (' + this.money(this.actualCash()) + ').';
-            return '';
-        },
         steps() {
             const machinesOff = this.machinesOff();
             const machines = this.machines.length === 0 ? { tone: 'green', text: 'No machines' }
@@ -143,17 +128,10 @@ function zReading(state, chips) {
                 : (this.transfer && (! Number(this.transferAmount) || ! String(this.transferRef).trim())) ? { tone: 'grey', text: 'Finish transfer details' }
                 : this.balanced(gcashDiff) ? { tone: 'green', text: 'Balanced' } : { tone: 'red', text: this.overShort(gcashDiff) };
 
-            const depositDiff = Number(this.slipAmount || 0) - this.bagDue;
-            const deposit = this.bagDue <= 0 ? { tone: 'green', text: 'No bag to deposit' }
-                : this.carried ? { tone: 'amber', text: 'Carried to tomorrow' }
-                : this.empty(this.slipAmount) ? { tone: 'grey', text: 'Enter slip amount' }
-                : ! String(this.slipRef).trim() ? { tone: 'grey', text: 'Add slip #' }
-                : this.balanced(depositDiff) ? { tone: 'green', text: 'Deposited ' + this.money(this.slipAmount) } : { tone: 'red', text: 'Slip ' + (depositDiff > 0 ? 'over ' : 'short ') + this.money(Math.abs(depositDiff)) };
-
             return {
                 sales: this.salesMatch ? { tone: 'green', text: 'Matches' } : { tone: 'red', text: 'Does not add up' },
-                machines, cash, gcash, deposit,
-                cashDiff, gcashDiff, depositDiff: this.bagDue > 0 && ! this.carried ? depositDiff : 0,
+                machines, cash, gcash,
+                cashDiff, gcashDiff,
             };
         },
         stepList() {
@@ -163,12 +141,11 @@ function zReading(state, chips) {
                 { name: 'Machines', ...steps.machines },
                 { name: 'Cash drawer', ...steps.cash },
                 { name: 'GCash', ...steps.gcash },
-                { name: 'Bank deposit', ...steps.deposit },
             ];
         },
         off() {
             const steps = this.steps();
-            return ! this.balanced(steps.cashDiff) || ! this.balanced(steps.gcashDiff) || ! this.balanced(steps.depositDiff);
+            return ! this.balanced(steps.cashDiff) || ! this.balanced(steps.gcashDiff);
         },
         stillNeeded() {
             const steps = this.steps();
@@ -177,8 +154,6 @@ function zReading(state, chips) {
             if (this.first && this.empty(this.gcashOpening)) needed.push('GCash starting balance');
             if (this.empty(this.actualGcash)) needed.push('GCash balance');
             if (steps.gcash.text === 'Finish transfer details') needed.push('GCash transfer details');
-            if (steps.deposit.tone === 'grey') needed.push('deposit slip');
-            if (this.empty(this.floatForTomorrow) || this.floatError()) needed.push("tomorrow's float");
             if (this.missed && ! String(this.remarks).trim()) needed.push('a remark for the missed day');
             if (this.editing && ! String(this.editReason).trim()) needed.push('a reason for the change');
             return needed;
@@ -222,7 +197,7 @@ function zReading(state, chips) {
             </div>
         </div>
 
-        <nav class="mt-2 grid grid-cols-2 gap-1.5 sm:grid-cols-3 lg:grid-cols-5" aria-label="Steps">
+        <nav class="mt-2 grid grid-cols-2 gap-1.5 lg:grid-cols-4" aria-label="Steps">
             <template x-for="(step, index) in stepList()" :key="index">
                 <button type="button" @click="goTo(index + 1)" class="min-w-0 rounded-md border px-2.5 py-1.5 text-left" :class="tone(step.tone)">
                     <span class="block truncate text-xs font-semibold" x-text="(index + 1) + ' ' + step.name"></span>
@@ -371,7 +346,7 @@ function zReading(state, chips) {
                 </span>
             </button>
             <div x-show="open[3]" class="space-y-2 border-t border-border p-3 dark:border-gray-800">
-                <p class="text-xs text-muted">Count every bill and coin, including the float. Type how many pieces. Enter goes to the next box.</p>
+                <p class="text-xs text-muted">Count every bill and coin in the drawer, including the starting money. Type how many pieces. Enter goes to the next box.</p>
 
                 <div class="grid grid-cols-2 gap-x-4 gap-y-1.5">
                     @foreach($denominations as $value => $label)
@@ -384,11 +359,10 @@ function zReading(state, chips) {
                 </div>
                 <div class="rounded-md border border-border py-1 text-xs dark:border-gray-800">
                     @foreach(array_filter([
-                        ['Float at opening (from Shop Cash)', $shopCash['opening_float'], true],
+                        ['Starting money (from Shop Cash)', $shopCash['opening_float'], true],
                         ['+ Cash payments today', $shopCash['cash_payments'], true],
                         ['+ Owner added cash', $shopCash['owner_added'], $shopCash['owner_added'] > 0],
                         ['− Expenses paid from drawer', $shopCash['drawer_expenses'], $shopCash['drawer_expenses'] > 0],
-                        ['− Deposited to bank during the day', $shopCash['extra_deposited'], $shopCash['extra_deposited'] > 0],
                         ['− Owner took cash', $shopCash['owner_took'], $shopCash['owner_took'] > 0],
                     ], fn ($line) => $line[2]) as [$label, $amount])
                         <div class="{{ $line }}"><span class="text-muted">{{ $label }}</span><span>{{ $peso($amount) }}</span></div>
@@ -449,58 +423,19 @@ function zReading(state, chips) {
             </div>
         </section>
 
-        {{-- Step 5 --}}
-        <section id="step-5" class="{{ $card }} min-w-0">
-            <button type="button" @click="open[5] = ! open[5]" :aria-expanded="open[5]" class="flex w-full items-center justify-between gap-2 px-3 py-2 text-left">
-                <h2 class="text-sm font-semibold">Step 5 · Bank deposit</h2>
-                <span class="flex items-center gap-2">
-                    <span class="rounded-full border px-2.5 py-0.5 text-xs font-semibold" :class="tone(steps().deposit.tone)" x-text="steps().deposit.text"></span>
-                    <span data-lucide="chevron-down" class="h-4 w-4 text-muted transition-transform" :class="open[5] ? 'rotate-180' : ''"></span>
-                </span>
-            </button>
-            <div x-show="open[5]" class="space-y-2 border-t border-border p-3 dark:border-gray-800">
-                <p class="text-xs text-muted">{{ $closing['bag_due'] > 0 ? "Type the amount and number on the deposit slip, and keep the slip." : "There is no deposit bag from the last closing. Nothing to deposit today." }}</p>
-
-                @if($closing['bag_due'] > 0)
-                    <div class="rounded-md border border-border py-1 text-xs dark:border-gray-800">
-                        <div class="{{ $line }} font-semibold"><span>Bag from {{ $closing['previous']?->business_date?->format('M d') ?? 'last' }} closing (sealed amount)</span><span>{{ $peso($closing['bag_due']) }}</span></div>
-                    </div>
-                    <div x-show="! carried" class="grid grid-cols-2 gap-2">
-                        <label class="block text-xs font-medium">Amount on deposit slip
-                            <input name="deposit_slip_amount" x-model="slipAmount" type="number" min="0" step="0.01" inputmode="decimal" class="mt-1 {{ $input }}">
-                        </label>
-                        <label class="block text-xs font-medium">Slip / reference #
-                            <input name="deposit_slip_ref" x-model="slipRef" maxlength="50" class="mt-1 {{ $input }}">
-                        </label>
-                    </div>
-                    <label class="flex items-center gap-2 text-sm">
-                        <input type="hidden" name="deposit_carried_over" value="0">
-                        <input type="checkbox" name="deposit_carried_over" value="1" x-model="carried" class="h-5 w-5 shrink-0 rounded border-border">
-                        Not deposited today — bag stays in the safe
-                    </label>
-                @endif
-            </div>
-        </section>
-
         {{-- Close the day --}}
         <section id="close" class="min-w-0 rounded-lg border-2 border-primary/60 bg-white p-3 shadow-sm xl:col-span-2 dark:bg-gray-900">
             <h2 class="text-sm font-semibold">Close the day</h2>
-            <div class="mt-2 grid gap-3 md:grid-cols-3">
-                <div>
-                    <label class="block text-xs font-medium">Float left in drawer for tomorrow
-                        <input name="float_for_tomorrow" x-model="floatForTomorrow" type="number" min="0" step="1" inputmode="numeric" class="mt-1 {{ $input }}">
-                    </label>
-                    <p x-show="floatError()" x-cloak class="mt-1 text-xs font-medium text-red-700" x-text="floatError()"></p>
-                </div>
+            <div class="mt-2 grid gap-3 md:grid-cols-2">
                 <div class="rounded-md bg-amber-50 px-3 py-2 text-sm dark:bg-amber-950/30">
-                    <p class="flex justify-between gap-2 font-semibold"><span>Put in the deposit bag</span><span x-text="money(depositBag())"></span></p>
-                    <p class="text-xs text-muted" x-text="carried && bagDue > 0 ? 'Cash above the float, plus the bag not deposited today (' + money(bagDue) + '). Seal it and lock it in the safe.' : 'Cash above the float. Write the amount and date, seal it and lock it in the safe.'"></p>
+                    <p class="flex justify-between gap-2 font-semibold"><span>Cash to take (all of it)</span><span x-text="money(actualCash())"></span></p>
+                    <p class="text-xs text-muted">Take all the counted cash out of the drawer. Tomorrow, count the new starting money in Shop Cash.</p>
                 </div>
                 <label class="block text-xs font-medium"><span x-text="missed ? 'Explain the missed day (required)' : off() ? 'Explain the over/short (optional)' : 'Remarks (optional)'"></span>
                     <textarea name="remarks" x-model="remarks" rows="2" maxlength="1000" class="mt-1 w-full rounded-md border border-border bg-white px-2.5 py-1.5 text-sm dark:border-gray-800 dark:bg-gray-950"></textarea>
                 </label>
                 @if($editing)
-                    <label class="block text-xs font-medium md:col-span-3">Reason for changing this saved Z-Reading (required)
+                    <label class="block text-xs font-medium md:col-span-2">Reason for changing this saved Z-Reading (required)
                         <textarea name="edit_reason" x-model="editReason" rows="1" maxlength="500" class="mt-1 w-full rounded-md border border-border bg-white px-2.5 py-1.5 text-sm dark:border-gray-800 dark:bg-gray-950"></textarea>
                     </label>
                 @endif

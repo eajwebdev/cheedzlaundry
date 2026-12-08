@@ -57,21 +57,15 @@ class FinancialReconciliation
             ->whereNull('voided_at')
             ->whereDate('movement_date', '>=', $dateFrom)
             ->whereDate('movement_date', '<=', $dateTo)
+            // A bank deposit saved before they were removed took only its drawer_amount from the drawer.
             ->selectRaw("COALESCE(SUM(CASE WHEN direction = 'in' THEN amount ELSE 0 END), 0) as cash_in,
-                COALESCE(SUM(CASE WHEN type = 'bank_deposit' THEN amount ELSE 0 END), 0) as bank_deposits,
-                COALESCE(SUM(CASE WHEN type = 'bank_deposit' THEN drawer_amount ELSE 0 END), 0) as extra_deposited,
-                COALESCE(SUM(CASE WHEN type = 'bank_deposit' THEN bag_amount ELSE 0 END), 0) as bag_deposited,
-                COALESCE(SUM(CASE WHEN direction = 'out' AND type <> 'bank_deposit' THEN amount ELSE 0 END), 0) as owner_took")
+                COALESCE(SUM(CASE WHEN direction = 'out' THEN (CASE WHEN type = 'bank_deposit' THEN drawer_amount ELSE amount END) ELSE 0 END), 0) as cash_out")
             ->first();
 
         $cashIn = round((float) $movements->cash_in, 2);
-        $bankDeposits = round((float) $movements->bank_deposits, 2);
-        $extraDeposited = round((float) $movements->extra_deposited, 2);
-        $ownerTook = round((float) $movements->owner_took, 2);
-        // Only the drawer part of a bank deposit leaves the drawer; the sealed bag was already out.
-        $cashOut = round($extraDeposited + $ownerTook, 2);
-        // One day's drawer starts from its counted float. Over a range each day's float is the
-        // same cash carried over (and the nightly bag leaves outside these figures), so it is left out.
+        $cashOut = round((float) $movements->cash_out, 2);
+        // One day's drawer starts from the starting money counted at opening. Over a range
+        // all the cash is taken each night, so the openings are left out.
         $openingFloat = $dateFrom !== $dateTo ? 0.0 : round((float) CashOpening::query()
             ->when($branchId, fn ($query) => $query->where('branch_id', $branchId))
             ->whereDate('business_date', $dateFrom)
@@ -106,7 +100,7 @@ class FinancialReconciliation
         $storeBankExpenses = round((float) ($expenseSummary->store_bank ?? 0), 2);
         $expectedCashDrawer = round($openingFloat + $cashCollections + $cashIn - $storeCashExpenses - $cashOut, 2);
         $expectedGcash = round($gcashCollections + (float) ($cashlessFunding['gcash'] ?? 0) - (float) ($cashlessRepayments['gcash'] ?? 0) - $storeGcashExpenses, 2);
-        $expectedBank = round($bankCollections + $bankDeposits + (float) ($cashlessFunding['bank'] ?? 0) - (float) ($cashlessRepayments['bank'] ?? 0) - $storeBankExpenses, 2);
+        $expectedBank = round($bankCollections + (float) ($cashlessFunding['bank'] ?? 0) - (float) ($cashlessRepayments['bank'] ?? 0) - $storeBankExpenses, 2);
 
         $unpaidBalance = round((float) JobOrder::query()
             ->when($branchId, fn ($query) => $query->where('branch_id', $branchId))
@@ -141,11 +135,8 @@ class FinancialReconciliation
             'owner_paid_expenses' => round((float) ($expenseSummary->owner_paid ?? 0), 2),
             'cash_in' => $cashIn,
             'cash_out' => $cashOut,
-            'bank_deposits' => $bankDeposits,
             'opening_float' => $openingFloat,
-            'extra_deposited' => $extraDeposited,
-            'bag_deposited' => round((float) $movements->bag_deposited, 2),
-            'owner_took' => $ownerTook,
+            'owner_took' => $cashOut,
             'expected_cash_drawer' => $expectedCashDrawer,
             'gcash_owner_funding' => (float) ($cashlessFunding['gcash'] ?? 0),
             'bank_owner_funding' => (float) ($cashlessFunding['bank'] ?? 0),

@@ -249,7 +249,7 @@ class OverviewEndpointTest extends TestCase
             ->assertJsonPath('intake.ebike_trips', 0)
             ->assertJsonPath('closings.summary', [
                 'count' => 0, 'balanced' => 0, 'with_difference' => 0, 'cash_over_short' => 0,
-                'cash_deposited' => 0, 'gcash_sent_to_bank' => 0,
+                'cash_taken' => 0, 'gcash_sent_to_bank' => 0,
             ])
             ->assertJsonPath('services', ['services_total' => 0, 'addons_total' => 0, 'rows' => [], 'top' => ['name' => null, 'pct' => 0]]);
 

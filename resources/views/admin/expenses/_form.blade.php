@@ -95,9 +95,8 @@
         get payrollTotal() {
             return Number(this.split.drawer || 0) + Number(this.split.gcash || 0) + (this.isAdmin ? Number(this.split.bank || 0) : 0);
         },
-        get needsReceipt() {
-            return this.isPayroll ? this.payrollTotal > 0 : this.paidWith !== 'owner';
-        },
+        // The receipt / bill photo is optional for every expense and bill.
+        get needsReceipt() { return false; },
         get hasReceipt() { return !!this.receiptPreview || (!!this.receiptUrl && !this.removeReceipt); },
         get overDrawer() {
             return !this.editId && this.drawerNow !== null && this.drawerPart > Number(this.drawerNow);

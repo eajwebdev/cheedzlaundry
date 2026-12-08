@@ -51,7 +51,7 @@ class DashboardController extends Controller
             'settings' => SystemSetting::current(),
             'activeTab' => $request->query('tab', 'today'),
             'currentPeriod' => $this->currentPeriod($request),
-            // Owner alerts from Shop Cash: opening difference, disputed expense, short deposit bag.
+            // Owner alerts from Shop Cash and Z-Reading (e.g. a disputed drawer expense).
             'shopCashAlerts' => $user->isAdmin()
                 ? \App\Models\ActivityLog::query()->with('branch:id,name')
                     ->where('action', 'shop_cash_alert')
@@ -1600,12 +1600,13 @@ class DashboardController extends Controller
 
         return [
             'title' => 'Expected Cash Drawer',
-            'summary' => 'Expected drawer uses cash physically collected in this branch, minus store-cash expenses, plus deposits, minus withdrawals/remittances.',
+            'summary' => 'Expected drawer = starting money + cash collected in this branch + owner added cash - drawer-cash expenses - owner took cash. All the cash is taken at closing.',
             'metrics' => [
+                ['label' => 'Starting Money', 'value' => '+ '.$this->money($currency, $financial['opening_float'])],
                 ['label' => 'Cash Collected Here', 'value' => '+ '.$this->money($currency, $financial['cash_collections'])],
-                ['label' => 'Cash Deposits / Owner Funding', 'value' => '+ '.$this->money($currency, $financial['cash_in'])],
-                ['label' => 'Store-Cash Expenses', 'value' => '- '.$this->money($currency, $financial['store_cash_expenses'])],
-                ['label' => 'Withdrawals / Repayments', 'value' => '- '.$this->money($currency, $financial['cash_out'])],
+                ['label' => 'Owner Added Cash', 'value' => '+ '.$this->money($currency, $financial['cash_in'])],
+                ['label' => 'Drawer-Cash Expenses', 'value' => '- '.$this->money($currency, $financial['store_cash_expenses'])],
+                ['label' => 'Owner Took Cash', 'value' => '- '.$this->money($currency, $financial['cash_out'])],
                 ['label' => 'Expected Drawer', 'value' => $this->money($currency, $financial['expected_cash_drawer'])],
             ],
         ];
@@ -1618,11 +1619,10 @@ class DashboardController extends Controller
 
         return [
             'title' => 'Petty Cash Movement',
-            'summary' => 'Cash In adds drawer cash. Cash Out and Bank Deposit reduce drawer cash; bank deposits also increase the expected bank balance.',
+            'summary' => 'Owner added cash adds to the drawer. Owner took cash takes from the drawer.',
             'metrics' => [
                 ['label' => 'Cash In', 'value' => '+ '.$this->money($currency, $cashIn)],
-                ['label' => 'Cash Out (including bank deposits)', 'value' => '- '.$this->money($currency, $cashOut)],
-                ['label' => 'Bank Deposits', 'value' => $this->money($currency, (float) (clone $movements)->where('type', 'bank_deposit')->sum('amount'))],
+                ['label' => 'Cash Out', 'value' => '- '.$this->money($currency, $cashOut)],
                 ['label' => 'Net Movement', 'value' => $this->money($currency, $cashIn - $cashOut)],
             ],
         ];

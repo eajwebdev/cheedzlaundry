@@ -150,47 +150,41 @@ class ZReadingStepsTest extends TestCase
         $this->assertSame('9031 552 718406', $z->gcash_transfer_ref);
     }
 
-    public function test_short_slip_is_red_only_in_the_deposit_step(): void
+    public function test_closing_takes_all_the_cash_with_no_float_bag_or_deposit(): void
     {
-        $this->actingAs($this->attendant)->post(route('admin.z-readings.store'), $this->payload(['deposit_slip_amount' => 1500, 'remarks' => 'Bank counted ₱100 less']))
-            ->assertSessionHasNoErrors();
-
-        $z = $this->z();
-        $this->assertSame('-100.00', $z->deposit_diff);
-        $this->assertSame('0.00', $z->cash_diff);
-        $this->assertSame('with_over_short', $z->status);
-    }
-
-    public function test_not_deposited_today_adds_the_old_bag_to_tonights_bag(): void
-    {
+        // Leftover fields from the old screen are ignored.
         $this->actingAs($this->attendant)->post(route('admin.z-readings.store'), $this->payload([
-            'deposit_carried_over' => 1, 'deposit_slip_amount' => null, 'deposit_slip_ref' => null, 'float_for_tomorrow' => 500,
+            'float_for_tomorrow' => 500, 'deposit_slip_amount' => 1500, 'deposit_slip_ref' => '0045821',
         ]))->assertSessionHasNoErrors();
 
-        $z = $this->z();
-        $this->assertTrue($z->deposit_carried_over);
-        $this->assertSame('0.00', $z->deposit_diff);
-        $this->assertSame('2914.00', $z->deposit_bag_amount); // 1,814 − 500 + 1,600
+        $z = $this->z()->getAttributes();
+        $this->assertNull($z['float_for_tomorrow']);
+        $this->assertNull($z['deposit_bag_amount']);
+        $this->assertNull($z['deposit_slip_amount']);
+        $this->assertNull($z['deposit_slip_ref']);
+        $this->assertSame('balanced', $z['status']);
     }
 
-    public function test_float_above_the_cash_counted_is_rejected(): void
+    public function test_the_z_screen_has_no_bank_deposit_or_float_step(): void
     {
-        $this->actingAs($this->attendant)->post(route('admin.z-readings.store'), $this->payload(['float_for_tomorrow' => 2000]))
-            ->assertSessionHasErrors('float_for_tomorrow');
-        $this->actingAs($this->attendant)->post(route('admin.z-readings.store'), $this->payload(['float_for_tomorrow' => null]))
-            ->assertSessionHasErrors('float_for_tomorrow');
+        $this->actingAs($this->attendant)->get(route('admin.z-readings.create'))
+            ->assertOk()
+            ->assertSee('Cash to take (all of it)')
+            ->assertDontSee('Step 5')
+            ->assertDontSee('float_for_tomorrow')
+            ->assertDontSee('deposit_slip_amount');
     }
 
     public function test_next_day_opens_with_the_actual_values_of_this_z(): void
     {
-        $this->actingAs($this->attendant)->post(route('admin.z-readings.store'), $this->payload(['actual_gcash_amount' => 4300, 'float_for_tomorrow' => 500, 'remarks' => 'GCash over']))
+        $this->actingAs($this->attendant)->post(route('admin.z-readings.store'), $this->payload(['actual_gcash_amount' => 4300, 'remarks' => 'GCash over']))
             ->assertSessionHasNoErrors();
 
         $this->travelTo('2026-11-07 08:00:00');
         $this->actingAs($this->attendant)->get(route('admin.z-readings.create', ['business_date' => '2026-11-07']))
             ->assertOk()
             ->assertSeeInOrder(['Balance at last Z-Reading', '₱4,300.00'])
-            ->assertSeeInOrder(['Bag from Nov 06 closing', '₱1,314.00'])
+            ->assertDontSee('Bag from Nov 06 closing')
             ->assertSee('Titan 15 kg');
     }
 
@@ -240,7 +234,7 @@ class ZReadingStepsTest extends TestCase
     public function test_every_cycle_is_in_exactly_one_z_reading_even_after_closing(): void
     {
         $this->wash(machine: 1); // 10:00 on Nov 06
-        $this->actingAs($this->attendant)->post(route('admin.z-readings.store'), $this->payload(['float_for_tomorrow' => 1814]))->assertSessionHasNoErrors(); // closed 18:00
+        $this->actingAs($this->attendant)->post(route('admin.z-readings.store'), $this->payload())->assertSessionHasNoErrors(); // closed 18:00
         $this->wash(machine: 1, at: self::DATE.' 19:30:00');
         $this->travelTo('2026-11-07 18:00:00');
         $this->wash(machine: 1, at: '2026-11-07 09:00:00');
@@ -251,8 +245,7 @@ class ZReadingStepsTest extends TestCase
 
         $this->openShop('2026-11-07', 1814, 1814, 0);
         $this->actingAs($this->attendant)->post(route('admin.z-readings.store'), $this->payload([
-            'business_date' => '2026-11-07', 'cash_count' => ['1' => 1814], 'float_for_tomorrow' => 1814,
-            'deposit_slip_amount' => null, 'deposit_slip_ref' => null,
+            'business_date' => '2026-11-07', 'cash_count' => ['1' => 1814],
         ]))->assertSessionHasNoErrors();
 
         $next = ZReading::query()->whereDate('business_date', '2026-11-07')->sole();
@@ -267,14 +260,13 @@ class ZReadingStepsTest extends TestCase
         $this->travelTo('2026-11-07 08:00:00');
         $this->wash(machine: 1, at: '2026-11-07 07:30:00');
 
-        $this->actingAs($this->attendant)->post(route('admin.z-readings.store'), $this->payload(['float_for_tomorrow' => 1814]))->assertSessionHasNoErrors();
+        $this->actingAs($this->attendant)->post(route('admin.z-readings.store'), $this->payload())->assertSessionHasNoErrors();
         $this->assertSame(1, $this->z()->machine_counters[1]['wash']['total']);
 
         $this->travelTo('2026-11-07 18:00:00');
         $this->openShop('2026-11-07', 1814, 1814, 0);
         $this->actingAs($this->attendant)->post(route('admin.z-readings.store'), $this->payload([
-            'business_date' => '2026-11-07', 'cash_count' => ['1' => 1814], 'float_for_tomorrow' => 1814,
-            'deposit_slip_amount' => null, 'deposit_slip_ref' => null,
+            'business_date' => '2026-11-07', 'cash_count' => ['1' => 1814],
         ]))->assertSessionHasNoErrors();
         $this->assertSame(1, ZReading::query()->whereDate('business_date', '2026-11-07')->sole()->machine_counters[1]['wash']['total']);
     }
@@ -308,19 +300,18 @@ class ZReadingStepsTest extends TestCase
 
     public function test_saved_z_is_locked_for_staff_and_admin_edit_recalculates_later_openings(): void
     {
-        $this->actingAs($this->attendant)->post(route('admin.z-readings.store'), $this->payload(['float_for_tomorrow' => 1814]))->assertSessionHasNoErrors();
+        $this->actingAs($this->attendant)->post(route('admin.z-readings.store'), $this->payload())->assertSessionHasNoErrors();
         $this->actingAs($this->attendant)->post(route('admin.z-readings.store'), $this->payload())->assertSessionHasErrors('locked');
 
         $this->travelTo('2026-11-07 18:00:00');
         $this->openShop('2026-11-07', 1814, 1814, 0);
         $this->actingAs($this->attendant)->post(route('admin.z-readings.store'), $this->payload([
-            'business_date' => '2026-11-07', 'cash_count' => ['1' => 1814], 'actual_gcash_amount' => 4253, 'float_for_tomorrow' => 1814,
-            'deposit_slip_amount' => null, 'deposit_slip_ref' => null,
+            'business_date' => '2026-11-07', 'cash_count' => ['1' => 1814], 'actual_gcash_amount' => 4253,
         ]))->assertSessionHasNoErrors();
         $next = ZReading::query()->whereDate('business_date', '2026-11-07')->sole();
         $this->assertSame('balanced', $next->status);
 
-        $edit = $this->payload(['float_for_tomorrow' => 1814, 'actual_gcash_amount' => 4300, 'remarks' => 'Wallet re-checked']);
+        $edit = $this->payload(['actual_gcash_amount' => 4300, 'remarks' => 'Wallet re-checked']);
         $this->actingAs($this->admin)->post(route('admin.z-readings.store'), $edit)->assertSessionHasErrors('edit_reason');
         $this->actingAs($this->admin)->post(route('admin.z-readings.store'), $edit + ['edit_reason' => 'Typo in the GCash balance'])
             ->assertSessionHasNoErrors()
@@ -396,16 +387,15 @@ class ZReadingStepsTest extends TestCase
         ZReading::query()->create(['branch_id' => $this->branch->id, 'reading_number' => 'ZR-NOV06', 'business_date' => self::DATE, 'signature_name' => 'x']);
 
         $this->actingAs($this->admin)->post(route('admin.z-readings.store'), $this->payload([
-            'edit_reason' => 'Fix old record', 'cash_count' => ['1' => 1678], 'float_for_tomorrow' => 0, 'remarks' => 'No float that day',
+            'edit_reason' => 'Fix old record', 'cash_count' => ['1' => 1678], 'remarks' => 'No float that day',
         ]))->assertSessionHasNoErrors();
     }
 
-    public function test_empty_cash_count_and_centavo_float_are_rejected(): void
+    public function test_empty_cash_count_is_rejected(): void
     {
         $this->actingAs($this->attendant)->post(route('admin.z-readings.store'), $this->payload(['cash_count' => [], 'remarks' => 'x']))
             ->assertSessionHasErrors('cash_count');
-        $this->actingAs($this->attendant)->post(route('admin.z-readings.store'), $this->payload(['cash_count' => ['1' => 1813, '0.25' => 4], 'float_for_tomorrow' => 135.75]))
-            ->assertSessionHasErrors('float_for_tomorrow');
+        $this->assertSame(0, ZReading::query()->whereDate('business_date', self::DATE)->count());
     }
 
     public function test_orders_charged_to_an_account_still_add_up_in_step_1(): void
@@ -437,7 +427,9 @@ class ZReadingStepsTest extends TestCase
         $this->assertStringContainsString('Cash short 50.00', $html);
         $this->assertStringContainsString('1,931.00', $html); // gross sales
         $this->assertStringContainsString('JO-0412', $html);
-        $this->assertStringContainsString('Slip #0045821', $html);
+        $this->assertStringContainsString('Cash taken at closing', $html);
+        $this->assertStringNotContainsString('Slip #', $html);
+        $this->assertStringNotContainsString('Deposit bag sealed', $html);
         $this->assertStringNotContainsString('Inventory', $html);
         $this->assertStringNotContainsString('Records changed after closing', $html);
 
@@ -450,9 +442,6 @@ class ZReadingStepsTest extends TestCase
             'business_date' => self::DATE,
             'cash_count' => ['1' => 1814],
             'actual_gcash_amount' => 4253,
-            'deposit_slip_amount' => 1600,
-            'deposit_slip_ref' => '0045821',
-            'float_for_tomorrow' => 136,
         ], $overrides, ['branch_id' => $this->branch->id]);
     }
 

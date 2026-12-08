@@ -73,17 +73,17 @@ class ExpenseReceiptTest extends TestCase
         $this->assertEqualsWithDelta(4 / 3, $width / $height, 0.01);
     }
 
-    public function test_a_photo_is_required_unless_the_owner_paid(): void
+    public function test_a_photo_is_optional_for_every_expense_and_bill(): void
     {
         $this->actingAs($this->admin)
             ->post(route('admin.expenses.store'), $this->expense())
-            ->assertSessionHasErrors('receipt');
+            ->assertSessionHasNoErrors();
 
         $this->actingAs($this->admin)
             ->post(route('admin.expenses.store'), $this->expense(['paid_with' => 'owner']))
             ->assertSessionHasNoErrors();
 
-        $this->assertNull(BranchExpense::query()->firstOrFail()->receipt_path);
+        $this->assertSame(2, BranchExpense::query()->whereNull('receipt_path')->count());
     }
 
     public function test_only_photos_are_accepted(): void
@@ -153,12 +153,9 @@ class ExpenseReceiptTest extends TestCase
         Storage::disk(ExpenseReceipt::DISK)->assertMissing($firstPhoto);
         Storage::disk(ExpenseReceipt::DISK)->assertExists($secondPhoto);
 
-        // Removing the photo clears it and deletes the file (only allowed once no receipt is needed).
+        // Removing the photo clears it and deletes the file (a receipt is never required).
         $this->actingAs($this->admin)
             ->put(route('admin.expenses.update', $expense), $this->expense(['remove_receipt' => 1]))
-            ->assertSessionHasErrors('receipt');
-        $this->actingAs($this->admin)
-            ->put(route('admin.expenses.update', $expense), $this->expense(['remove_receipt' => 1, 'paid_with' => 'owner']))
             ->assertSessionHasNoErrors();
         $this->assertNull($expense->fresh()->receipt_path);
         Storage::disk(ExpenseReceipt::DISK)->assertMissing($secondPhoto);

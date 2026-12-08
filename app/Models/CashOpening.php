@@ -11,11 +11,8 @@ class CashOpening extends Model
     protected $fillable = [
         'branch_id',
         'business_date',
-        'expected_float',
-        'bag_due',
         'denominations',
         'counted_amount',
-        'difference',
         'reason',
         'opened_by',
         'opened_at',
@@ -24,10 +21,7 @@ class CashOpening extends Model
     protected $casts = [
         'business_date' => 'date',
         'denominations' => 'array',
-        'expected_float' => 'decimal:2',
-        'bag_due' => 'decimal:2',
         'counted_amount' => 'decimal:2',
-        'difference' => 'decimal:2',
         'opened_at' => 'datetime',
     ];
 

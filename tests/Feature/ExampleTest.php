@@ -1189,7 +1189,8 @@ class ExampleTest extends TestCase
             ->assertOk()
             ->assertSee('Step 1 · Today')
             ->assertSee('Giant 10 kg')
-            ->assertSeeInOrder(['Step 1', 'Step 2', 'Step 3', 'Step 4', 'Step 5', 'Close the day'])
+            ->assertSeeInOrder(['Step 1', 'Step 2', 'Step 3', 'Step 4', 'Close the day'])
+            ->assertDontSee('Step 5')
             ->assertSee('Step 2 · Machine count')
             ->assertDontSee('Bank Balance')
             ->assertDontSee('Expected Bank');
@@ -1254,7 +1255,6 @@ class ExampleTest extends TestCase
                 ],
                 'gcash_opening' => '0',
                 'actual_gcash_amount' => '310.00',
-                'float_for_tomorrow' => '0',
                 'remarks' => 'Short counted twice.',
             ])
             ->assertRedirect(route('admin.z-readings.index', [

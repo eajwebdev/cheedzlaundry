@@ -82,7 +82,7 @@
     </div>
 
     <h2>Financial Reconciliation</h2>
-    <p class="muted">Authoritative formula: cash collected + cash in/owner cash funding - store-cash expenses - cash out (including bank deposits, remittances, and payable repayments). Bank deposits transfer drawer cash to the bank without creating sales.</p>
+    <p class="muted">Formula: starting money + cash collected + owner added cash - drawer-cash expenses - owner took cash. All the cash is taken at each closing.</p>
     <table class="report">
         <thead><tr><th>Metric</th><th class="right">Amount</th><th>Drawer Treatment</th></tr></thead>
         <tbody>

@@ -15,16 +15,12 @@ final class ClosingView
     {
         $cash = self::money($reading->cash_diff);
         $gcash = self::money($reading->gcash_diff);
-        $deposit = self::money($reading->deposit_diff);
         $failed = [];
         if (self::off($cash)) {
             $failed[] = 'Cash '.self::peso($cash).($cash < 0 ? ' short — recount, check expenses' : ' over — recount, check payments');
         }
         if (self::off($gcash)) {
             $failed[] = 'GCash '.self::peso($gcash).($gcash < 0 ? ' short' : ' over').' — check the app balance';
-        }
-        if (self::off($deposit)) {
-            $failed[] = 'Bank deposit '.self::peso($deposit).($deposit < 0 ? ' short' : ' over').' — check the deposit slip';
         }
 
         $counters = $reading->machine_counters ?? [];
@@ -69,8 +65,8 @@ final class ClosingView
             'status' => $failed ? 'difference' : 'balanced',
             'shop_cash' => self::pair($reading->expected_cash_drawer_amount, $reading->actual_cash_amount, $cash),
             'gcash' => self::pair($reading->expected_gcash_amount, $reading->actual_gcash_amount, $gcash),
-            'envelope_amount' => self::money($reading->deposit_bag_amount),
-            'shop_cash_left' => self::money($reading->float_for_tomorrow),
+            // All the counted cash is taken at closing.
+            'cash_taken' => self::money($reading->actual_cash_amount),
             'gcash_sent_to_bank' => self::money($reading->gcash_transfer_amount),
             'machines' => $machines,
             'failed_checks' => $failed,

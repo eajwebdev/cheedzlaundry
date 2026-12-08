@@ -139,8 +139,8 @@ final class OverviewStats
             // Only what ClosingView and the summary read (the large JSON step columns stay in the database).
             ->select([
                 'id', 'branch_id', 'business_date', 'prepared_by', 'closed_by', 'machine_counters',
-                'cash_diff', 'gcash_diff', 'deposit_diff', 'expected_cash_drawer_amount', 'actual_cash_amount',
-                'expected_gcash_amount', 'actual_gcash_amount', 'deposit_bag_amount', 'float_for_tomorrow', 'gcash_transfer_amount',
+                'cash_diff', 'gcash_diff', 'expected_cash_drawer_amount', 'actual_cash_amount',
+                'expected_gcash_amount', 'actual_gcash_amount', 'gcash_transfer_amount',
             ])
             ->whereDate('business_date', '>=', $period->from)
             ->whereDate('business_date', '<=', $period->to)
@@ -159,7 +159,8 @@ final class OverviewStats
                 'balanced' => $balanced,
                 'with_difference' => $closings->count() - $balanced,
                 'cash_over_short' => round((float) $closings->sum('cash_diff'), 2),
-                'cash_deposited' => round((float) $closings->sum('deposit_bag_amount'), 2),
+                // All the counted cash is taken at each closing.
+                'cash_taken' => round((float) $closings->sum('actual_cash_amount'), 2),
                 'gcash_sent_to_bank' => round((float) $closings->sum('gcash_transfer_amount'), 2),
             ],
             'unbalanced' => $singleDay ? [] : $views->where('status', 'difference')->values()->all(),

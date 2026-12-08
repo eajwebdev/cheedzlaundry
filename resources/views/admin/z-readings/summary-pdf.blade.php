@@ -82,14 +82,11 @@
     $gcashNow = round((float) $reading->gcash_opening + $gcashCollections + $gcashFunding - $gcashExpenses - $gcashRepayments - (float) $reading->gcash_transfer_amount - (float) $reading->gcash_transfer_fee, 2);
     $gcashChanged = $reading->status && abs($gcashNow - (float) $reading->expected_gcash_amount) >= 0.005;
 
-    $bagDue = (float) $reading->bag_due;
-    $depositChecked = $reading->status && $bagDue > 0 && ! $reading->deposit_carried_over;
-    $netDiff = (float) $reading->cash_diff + (float) $reading->gcash_diff + ($depositChecked ? (float) $reading->deposit_diff : 0);
+    $netDiff = (float) $reading->cash_diff + (float) $reading->gcash_diff;
 
     $offParts = collect([
         'Cash' => (float) $reading->cash_diff,
         'GCash' => (float) $reading->gcash_diff,
-        'Deposit slip' => $depositChecked ? (float) $reading->deposit_diff : 0,
     ])->reject(fn ($value) => abs($value) < 0.005)
         ->map(fn ($value, $label) => $label.' '.($value > 0 ? 'over ' : 'short ').$money(abs($value)));
 @endphp
@@ -131,9 +128,9 @@
 {{-- Result --}}
 <div class="gap">
     @if(! $reading->status)
-        <div class="banner na">Over / (short): {{ $money($reading->over_short_amount) }} <span class="small muted">(closed before the 5-step closing)</span></div>
+        <div class="banner na">Over / (short): {{ $money($reading->over_short_amount) }} <span class="small muted">(closed before the step-by-step closing)</span></div>
     @elseif($reading->status === 'balanced')
-        <div class="banner ok">BALANCED: cash drawer, GCash wallet and deposit slip all match the system.</div>
+        <div class="banner ok">BALANCED: cash drawer and GCash wallet match the system.</div>
     @else
         <div class="banner bad">WITH OVER / SHORT: {{ $offParts->implode(' · ') }}</div>
     @endif
@@ -161,21 +158,6 @@
         <td class="right">{!! $diff($reading->gcash_diff) !!}</td>
         <td class="small muted">Balance shown in the GCash app</td>
     </tr>
-    @if($reading->status)
-        <tr>
-            <td>Bank deposit (last night's bag)</td>
-            @if($bagDue <= 0)
-                <td class="right muted">—</td><td class="right muted">—</td><td class="right muted">—</td><td class="small muted">No bag to deposit</td>
-            @elseif($reading->deposit_carried_over)
-                <td class="right">{{ $money($bagDue) }}</td><td class="right muted">—</td><td class="right muted">—</td><td class="small muted">Not deposited; carried to tonight's bag</td>
-            @else
-                <td class="right">{{ $money($bagDue) }}</td>
-                <td class="right">{{ $money($reading->deposit_slip_amount) }}</td>
-                <td class="right">{!! $diff($reading->deposit_diff) !!}</td>
-                <td class="small muted">Slip #{{ $reading->deposit_slip_ref }}</td>
-            @endif
-        </tr>
-    @endif
     <tr class="grand">
         <td colspan="3">Net over / (short)</td>
         <td class="right">{!! $diff($reading->status ? $netDiff : $reading->over_short_amount) !!}</td>
@@ -254,17 +236,16 @@
         <td class="col" style="width:49%;">
             <table class="grid">
                 <tr><th colspan="2" class="section">Cash Drawer Flow</th></tr>
-                <tr><td>Opening float</td><td class="right">{{ $money($reading->opening_float) }}</td></tr>
+                <tr><td>Starting money</td><td class="right">{{ $money($reading->opening_float) }}</td></tr>
                 <tr><td>Add: cash collections</td><td class="right">{{ $money($cashCollections) }}</td></tr>
                 <tr><td>Add: cash in</td><td class="right">{{ $money($cashIn) }}</td></tr>
                 <tr><td>Less: expenses paid from drawer</td><td class="right">({{ $money($storeCash) }})</td></tr>
-                <tr><td>Less: cash out / bank deposits</td><td class="right">({{ $money($cashOut) }})</td></tr>
+                <tr><td>Less: owner took cash</td><td class="right">({{ $money($cashOut) }})</td></tr>
                 <tr class="sub"><td>Expected cash drawer</td><td class="right">{{ $money($reading->expected_cash_drawer_amount) }}</td></tr>
                 <tr><td>Cash counted</td><td class="right">{{ $money($reading->actual_cash_amount) }}</td></tr>
                 <tr><td>Over / (short)</td><td class="right">{!! $diff($reading->cash_diff) !!}</td></tr>
                 @if($reading->status)
-                    <tr class="grand"><td>Float left for tomorrow</td><td class="right">{{ $money($reading->float_for_tomorrow) }}</td></tr>
-                    <tr class="grand"><td>Deposit bag sealed</td><td class="right">{{ $money($reading->deposit_bag_amount) }}</td></tr>
+                    <tr class="grand"><td>Cash taken at closing</td><td class="right">{{ $money($reading->actual_cash_amount) }}</td></tr>
                 @endif
                 @if($drawerChanged)
                     <tr><td colspan="2" class="small short">Records changed after closing: today's lines now add up to {{ $money($drawerNow) }}. The saved figure is shown.</td></tr>
@@ -333,7 +314,7 @@
                     <tr><td colspan="3" class="center muted">No cash in or cash out</td></tr>
                 @endforelse
                 <tr><td colspan="2">Total cash in</td><td class="right">{{ $money($cashIn) }}</td></tr>
-                <tr class="grand"><td colspan="2">Total cash out (incl. bank deposits)</td><td class="right">({{ $money($cashOut) }})</td></tr>
+                <tr class="grand"><td colspan="2">Total cash out</td><td class="right">({{ $money($cashOut) }})</td></tr>
             </table>
         </td>
     </tr>

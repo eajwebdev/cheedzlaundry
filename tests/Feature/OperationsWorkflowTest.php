@@ -85,34 +85,31 @@ class OperationsWorkflowTest extends TestCase
             ->assertOk()->assertViewHas('ordersTotal', fn ($total) => (float) $total === 125.50);
     }
 
-    public function test_bank_deposit_transfers_drawer_cash_to_bank_without_creating_sales(): void
+    public function test_owner_taking_cash_leaves_the_drawer_without_creating_sales(): void
     {
-        Storage::fake(\App\Support\ExpenseReceipt::DISK);
         $manager = $this->manager();
         \App\Models\CashOpening::query()->create([
             'branch_id' => $manager->branch_id, 'business_date' => '2026-10-30', 'expected_float' => 1000,
             'denominations' => ['1000' => 1], 'counted_amount' => 1000, 'opened_by' => $manager->id, 'opened_at' => now(),
         ]);
         $this->actingAs($manager)->post(route('admin.petty-cash.store'), [
-            'movement_date' => '2026-10-30', 'type' => 'bank_deposit', 'drawer_amount' => 700,
-            'reference_no' => 'SLIP-001', 'photo' => UploadedFile::fake()->image('slip.jpg'),
+            'movement_date' => '2026-10-30', 'type' => 'owner_out', 'amount' => 700, 'person_name' => 'Owner',
         ])->assertSessionHasNoErrors()->assertRedirect();
 
         $this->assertDatabaseHas('money_movements', [
-            'type' => 'bank_deposit', 'direction' => 'out', 'amount' => 700, 'drawer_amount' => 700,
+            'type' => 'owner_out', 'direction' => 'out', 'amount' => 700,
             'recorded_by' => $manager->id, 'branch_id' => $manager->branch_id,
         ]);
         $financial = FinancialReconciliation::forPeriod($manager->branch_id, '2026-10-30', '2026-10-30');
         $this->assertSame(300.0, $financial['expected_cash_drawer']);
-        $this->assertSame(700.0, $financial['expected_bank']);
-        $this->assertSame(700.0, $financial['bank_deposits']);
-        $this->assertSame(1000.0, $financial['expected_total']);
+        $this->assertArrayNotHasKey('bank_deposits', $financial);
         $this->assertSame(0.0, $financial['sales_owned']);
-        $this->get(route('admin.petty-cash.index', ['movement_date' => '2026-10-30']))
-            ->assertOk()->assertSee('SLIP-001');
+
+        // Bank deposits are no longer recorded in Shop Cash.
         $this->post(route('admin.petty-cash.store'), [
             'movement_date' => '2026-10-30', 'type' => 'bank_deposit', 'drawer_amount' => 100,
-        ])->assertSessionHasErrors(['reference_no', 'photo']);
+        ])->assertSessionHasErrors('type');
+        $this->assertSame(1, MoneyMovement::query()->count());
     }
 
     public function test_cash_list_defaults_to_selected_branch_and_today(): void

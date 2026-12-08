@@ -7,25 +7,16 @@
     $money = fn ($value) => \App\Support\ShopCash::money($value);
     $opening = $day['opening'];
     $isAdmin = auth()->user()->isAdmin();
+    $isSuperAdmin = auth()->user()->isSuperAdmin();
     $canAct = $opening && ! $locked;
     $dayQuery = ['branch_id' => $branch->id, 'movement_date' => $businessDate];
     $card = 'rounded-lg border border-border bg-white p-4 shadow-sm dark:border-gray-800 dark:bg-gray-900';
     $input = 'mt-1 h-11 w-full rounded-md border border-border bg-white px-3 text-sm dark:border-gray-700 dark:bg-gray-950';
-    $bagLabel = [
-        'none' => ['Nothing to deposit', 'text-muted'],
-        'not_deposited' => ['Not deposited yet', 'text-amber-700'],
-        'full' => ['Deposited in full', 'text-emerald-700'],
-        'short' => ['SHORT '.$money($day['bag_difference']).' vs the bag · owner alerted', 'text-red-600'],
-        'over' => ['Deposited '.$money($day['bag_difference']).' more than the bag', 'text-amber-700'],
-    ][$day['bag_status']];
     $zLines = [
-        ['Float left at last Z-Reading', $day['expected_float'] === null ? '—' : $money($day['expected_float']), 'text-muted'],
-        ['Opening difference', $day['opening_difference'] == 0 ? 'Matches '.$money(0) : ($day['opening_difference'] > 0 ? 'OVER +' : 'SHORT −').$money(abs($day['opening_difference'])), 'text-muted'],
-        ['Float counted at opening', $money($day['opening_float']), 'font-semibold'],
+        ['Starting money counted at opening', $money($day['opening_float']), 'font-semibold'],
         ['+ Cash payments (POS)', $money($day['cash_payments']), ''],
         ['+ Owner added cash', $money($day['owner_added']), ''],
         ['− Expenses paid with drawer cash (from Expenses)', $money($day['drawer_expenses']), ''],
-        ['− Extra deposited from today\'s drawer', $money($day['extra_deposited']), ''],
         ['− Owner took cash', $money($day['owner_took']), ''],
     ];
 @endphp
@@ -61,21 +52,18 @@
             Tonight's Z-Reading ({{ $day['z_reading']->reading_number }}) is saved, so this day is read-only{{ $isAdmin ? '. As admin you can still record a late change; then re-save the Z-Reading.' : '. Ask the admin to record late changes.' }}
         </div>
     @elseif(! $opening && $day['cash_payments'] > 0)
-        <div class="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm font-medium text-red-800">The shop is selling but has not been opened. Count the float now — no movement or Z-Reading can be saved until you do.</div>
+        <div class="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm font-medium text-red-800">The shop is selling but has not been opened. Count the starting money now — no movement or Z-Reading can be saved until you do.</div>
     @endif
 
     {{-- Step 1: opening count --}}
     <div class="{{ $card }} {{ $opening ? '' : 'border-primary' }}">
         <div class="flex flex-wrap items-start justify-between gap-2">
             <div>
-                <h2 class="text-base font-semibold">Step 1 · Open the shop: count the float</h2>
-                <p class="text-sm text-muted">
-                    Before the first customer, count all the cash in the drawer.
-                    @if($day['expected_float'] !== null) Last night's Z-Reading left {{ $money($day['expected_float']) }}. @endif
-                </p>
+                <h2 class="text-base font-semibold">Step 1 · Open the shop: count the starting money</h2>
+                <p class="text-sm text-muted">Before the first customer, count the starting money put in the drawer today (all cash is taken at closing, so nothing is left from last night).</p>
             </div>
             @if($opening)
-                <span class="rounded-full px-3 py-1 text-xs font-semibold {{ $day['opening_difference'] == 0 ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700' }}">Opened · {{ $day['opening_difference'] == 0 ? 'float matches' : 'difference '.$money($day['opening_difference']) }}</span>
+                <span class="rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">Opened · {{ $money($opening->counted_amount) }}</span>
             @else
                 <span class="rounded-full bg-smoke px-3 py-1 text-xs font-semibold text-muted dark:bg-gray-950">Not opened yet</span>
             @endif
@@ -83,26 +71,19 @@
 
         @if($opening)
             <div class="mt-2 flex flex-wrap items-center justify-between gap-2 text-sm">
-                <p>Opened at {{ $opening->opened_at->format('g:i A') }} by {{ $opening->opener?->name }} with {{ $money($opening->counted_amount) }} in the drawer.{{ $opening->reason ? ' Reason: '.$opening->reason : '' }}</p>
+                <p>Opened at {{ $opening->opened_at->format('g:i A') }} by {{ $opening->opener?->name }} with {{ $money($opening->counted_amount) }} starting money in the drawer.{{ $opening->reason ? ' Note: '.$opening->reason : '' }}</p>
                 @if($isAdmin && ! $day['z_reading'])
-                    <form method="POST" action="{{ route('admin.petty-cash.reopen', $opening) }}" onsubmit="return confirm('Remove this opening so the float can be counted again?')">
+                    <form method="POST" action="{{ route('admin.petty-cash.reopen', $opening) }}" onsubmit="return confirm('Remove this opening so the starting money can be counted again?')">
                         @csrf @method('DELETE')
                         <button class="h-9 rounded-md border border-border px-3 text-xs font-medium hover:bg-smoke dark:border-gray-700">Reopen (admin)</button>
                     </form>
                 @endif
             </div>
-        @elseif($day['expected_float'] === null && ! $isAdmin)
-            <p class="mt-3 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">There is no Z-Reading float yet. Ask the admin to open the first day; after that everything carries forward.</p>
         @elseif(! $locked)
             <form method="POST" action="{{ route('admin.petty-cash.open') }}"
                 x-data="{
-                    expected: @js($day['expected_float']),
-                    startingFloat: @js(old('starting_float', '')),
                     counts: @js(collect($denominations)->mapWithKeys(fn ($value) => [$value => (int) old('denominations.'.$value, 0)])->all()),
-                    reason: @js(old('reason', '')),
                     get counted() { return Object.entries(this.counts).reduce((total, [value, qty]) => total + Number(value) * Number(qty || 0), 0); },
-                    get expectedFloat() { return this.expected === null ? Number(this.startingFloat || 0) : Number(this.expected); },
-                    get difference() { return Math.round((this.counted - this.expectedFloat) * 100) / 100; },
                     money(value) { return '₱' + Number(value || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
                 }"
                 class="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
@@ -120,28 +101,13 @@
                     @endforeach
                 </div>
                 <div class="space-y-3">
-                    @if($day['expected_float'] === null)
-                        <div class="grid grid-cols-2 gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-                            <p class="col-span-2">First day: enter the starting float and the deposit bag once. After this, the Z-Reading carries them forward.</p>
-                            <label>Starting float<input type="number" name="starting_float" x-model="startingFloat" min="0" step="0.01" required class="{{ $input }}"></label>
-                            <label>Deposit bag<input type="number" name="starting_bag" value="{{ old('starting_bag') }}" min="0" step="0.01" class="{{ $input }}"></label>
-                        </div>
-                    @endif
                     <div class="overflow-hidden rounded-md border border-border text-sm dark:border-gray-800">
-                        <div class="flex justify-between px-3 py-2"><span>Float left at last Z-Reading</span><span x-text="money(expectedFloat)"></span></div>
-                        <div class="flex justify-between border-t border-border px-3 py-2 font-semibold dark:border-gray-800"><span>You counted now</span><span x-text="money(counted)"></span></div>
-                        <div class="flex justify-between border-t border-border px-3 py-2 font-semibold dark:border-gray-800" :class="difference === 0 ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700'">
-                            <span>Difference</span>
-                            <span x-text="difference === 0 ? 'Matches ' + money(0) : (difference > 0 ? 'OVER +' : 'SHORT −') + money(Math.abs(difference))"></span>
-                        </div>
+                        <div class="flex justify-between bg-smoke px-3 py-2 text-base font-semibold dark:bg-gray-950"><span>Starting money</span><span x-text="money(counted)"></span></div>
                     </div>
-                    <label x-show="difference !== 0" class="block text-sm font-medium">Why is it different? (required — the owner is notified)
-                        <textarea name="reason" x-model="reason" rows="2" class="mt-1 w-full rounded-md border border-border px-3 py-2 text-sm dark:border-gray-700 dark:bg-gray-950"></textarea>
+                    <label class="block text-sm font-medium">Note (optional)
+                        <textarea name="reason" rows="2" maxlength="1000" class="mt-1 w-full rounded-md border border-border px-3 py-2 text-sm dark:border-gray-700 dark:bg-gray-950">{{ old('reason') }}</textarea>
                     </label>
-                    <button type="submit" :disabled="difference !== 0 && !reason.trim()"
-                        class="h-11 w-full rounded-md text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
-                        :class="difference === 0 ? 'bg-primary' : 'bg-red-600'"
-                        x-text="difference === 0 ? 'Confirm & open the shop' : 'Confirm with difference'">Confirm &amp; open the shop</button>
+                    <button type="submit" class="h-11 w-full rounded-md bg-primary text-sm font-semibold text-white">Confirm &amp; open the shop</button>
                 </div>
             </form>
         @endif
@@ -149,50 +115,40 @@
 
     {{-- Everything below stays locked until the opening is confirmed. --}}
     <div class="space-y-4 {{ $opening ? '' : 'pointer-events-none select-none opacity-50' }}" @if(! $opening) aria-disabled="true" @endif>
-        <div class="grid gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+        <div>
             <div class="rounded-lg bg-[#0D2438] p-5 text-white shadow-sm">
                 <p class="text-xs font-semibold uppercase tracking-wide text-white/70">Cash that should be in the drawer now</p>
                 <p class="mt-1 text-4xl font-bold">{{ $money($day['should_be']) }}</p>
                 <p class="mt-1 text-xs text-white/70">
-                    Float {{ $money($day['opening_float']) }} + cash sales {{ $money($day['cash_payments']) }}
+                    Starting money {{ $money($day['opening_float']) }} + cash sales {{ $money($day['cash_payments']) }}
                     @if($day['owner_added'] > 0) + owner added {{ $money($day['owner_added']) }} @endif
                     @if($day['drawer_expenses'] > 0) − expenses {{ $money($day['drawer_expenses']) }} @endif
-                    @if($day['extra_deposited'] > 0) − deposited {{ $money($day['extra_deposited']) }} @endif
                     @if($day['owner_took'] > 0) − owner took {{ $money($day['owner_took']) }} @endif
                 </p>
             </div>
-            <div class="{{ $card }}">
-                <p class="text-xs font-semibold uppercase tracking-wide text-muted">Bank deposit to do today</p>
-                <p class="mt-1 text-2xl font-bold">{{ $money($day['bag_left']) }}</p>
-                <p class="text-sm font-medium {{ $bagLabel[1] }}">From last night's Z-Reading bag {{ $money($day['bag_due']) }} · {{ $bagLabel[0] }}</p>
-            </div>
         </div>
 
-        {{-- Step 2: the four actions --}}
+        {{-- Step 2: the three actions --}}
         @php
             $old = old('type');
             $actions = [
                 'expense' => ['EXPENSE', 'Record an expense', 'Opens the Expenses form: supplies, payroll, fare, bills…', 'border-t-red-700'],
-                'bank_deposit' => ['CASH OUT', 'Bank deposit', 'Sealed bag from last Z-Reading (+ any extra)', 'border-t-red-700'],
                 'owner_out' => ['CASH OUT', 'Owner took cash', 'Cash handed to the owner / manager', 'border-t-red-700'],
                 'owner_in' => ['CASH IN', 'Owner added cash', 'Extra cash given to the shop (e.g. for change)', 'border-t-emerald-700'],
             ];
         @endphp
         <div x-data="{
                 action: @js($old),
-                bag: @js(old('bag_amount', $day['bag_left'] ?: '')),
-                extra: @js(old('drawer_amount', '')),
                 amount: @js(old('amount', '')),
                 drawerNow: @js($day['should_be']),
-                bagLeft: @js($day['bag_left']),
                 money(value) { return '₱' + Number(value || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); },
-                get fromDrawer() { return this.action === 'bank_deposit' ? Number(this.extra || 0) : (this.action === 'owner_out' ? Number(this.amount || 0) : 0); },
+                get fromDrawer() { return this.action === 'owner_out' ? Number(this.amount || 0) : 0; },
                 get drawerAfter() { return this.drawerNow - this.fromDrawer + (this.action === 'owner_in' ? Number(this.amount || 0) : 0); },
                 get tooMuch() { return this.fromDrawer > this.drawerNow; }
             }" class="{{ $card }}">
             <h2 class="text-base font-semibold">Step 2 · During the day: what happened?</h2>
             <p class="text-sm text-muted">Tap one. Customer payments are already counted from the POS — never record them here.</p>
-            <div class="mt-3 grid grid-cols-2 gap-2 lg:grid-cols-4">
+            <div class="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
                 @foreach($actions as $key => [$kicker, $title, $hint, $accent])
                     <button type="button" @if(! $canAct) disabled @endif
                         @click="{{ $key === 'expense' ? "\$dispatch('expense-form'); action = null" : "action = action === '{$key}' ? null : '{$key}'" }}"
@@ -206,35 +162,15 @@
             </div>
 
             @if($canAct)
-                <form x-cloak x-show="action && action !== 'expense'" method="POST" action="{{ route('admin.petty-cash.store') }}" enctype="multipart/form-data" class="mt-4 space-y-3 rounded-md border border-primary/40 p-4">
+                <form x-cloak x-show="action && action !== 'expense'" method="POST" action="{{ route('admin.petty-cash.store') }}" class="mt-4 space-y-3 rounded-md border border-primary/40 p-4">
                     @csrf
                     <input type="hidden" name="branch_id" value="{{ $branch->id }}">
                     <input type="hidden" name="movement_date" value="{{ $businessDate }}">
                     <input type="hidden" name="type" :value="action">
                     <div class="flex items-center justify-between">
-                        <h3 class="font-semibold" x-text="{ bank_deposit: 'Cash OUT · Bank deposit', owner_out: 'Cash OUT · Owner took cash', owner_in: 'Cash IN · Owner added cash' }[action]"></h3>
+                        <h3 class="font-semibold" x-text="{ owner_out: 'Cash OUT · Owner took cash', owner_in: 'Cash IN · Owner added cash' }[action]"></h3>
                         <button type="button" @click="action = null" class="h-9 rounded-md border border-border px-3 text-sm dark:border-gray-700">Cancel</button>
                     </div>
-
-                    <template x-if="action === 'bank_deposit'">
-                        <div class="space-y-3">
-                            <div class="grid gap-3 sm:grid-cols-[1fr_2fr]">
-                                <label class="text-sm font-medium">Deposit slip reference #<input name="reference_no" value="{{ old('reference_no') }}" required maxlength="255" class="{{ $input }}"></label>
-                                <label class="text-sm font-medium">Short note<input name="description" value="{{ old('description') }}" maxlength="255" :required="Number(bag || 0) < bagLeft" class="{{ $input }}"></label>
-                            </div>
-                            <div class="rounded-md bg-smoke p-3 text-sm dark:bg-gray-950">
-                                <p class="text-xs text-muted">The deposit bag from last night's Z-Reading holds {{ $money($day['bag_left']) }}. It is NOT in the drawer, so depositing it does not change the drawer.</p>
-                                <div class="mt-2 grid gap-3 sm:grid-cols-2">
-                                    <label class="font-medium">From last night's deposit bag (₱)<input type="number" name="bag_amount" x-model="bag" min="0" step="0.01" inputmode="decimal" class="{{ $input }}"></label>
-                                    <label class="font-medium">Extra cash taken from today's drawer (₱)<input type="number" name="drawer_amount" x-model="extra" min="0" step="0.01" inputmode="decimal" class="{{ $input }}"></label>
-                                </div>
-                                <p class="mt-2 font-semibold">Total on the deposit slip: <span x-text="money(Number(bag || 0) + Number(extra || 0))"></span></p>
-                                <p x-show="Number(bag || 0) < bagLeft" class="mt-1 font-medium text-red-700">Bag amount is <span x-text="money(bagLeft - Number(bag || 0))"></span> LESS than what the Z-Reading put in the bag. Explain in the note — the owner will be alerted.</p>
-                                <p x-show="Number(bag || 0) > bagLeft" class="mt-1 font-medium text-amber-700">That is more than the bag. Put extra drawer cash under "Extra".</p>
-                            </div>
-                            <label class="block text-sm font-medium">Photo of deposit slip (required)<input type="file" name="photo" accept="image/jpeg,image/png,image/webp,image/*" required class="mt-1 block w-full text-sm"></label>
-                        </div>
-                    </template>
 
                     <template x-if="action === 'owner_out' || action === 'owner_in'">
                         <div class="grid gap-3 sm:grid-cols-3">
@@ -310,7 +246,7 @@
                                     <p class="font-medium">{{ $line['what'] }}</p>
                                     @if($line['note'])<p class="text-xs text-muted">{{ $line['note'] }}</p>@endif
                                     @if(! empty($line['movement']?->photo_path))
-                                        <a href="{{ route('admin.petty-cash.photo', $line['movement']) }}" target="_blank" rel="noopener" class="text-xs font-medium text-primary hover:underline">View slip photo</a>
+                                        <a href="{{ route('admin.petty-cash.photo', $line['movement']) }}" target="_blank" rel="noopener" class="text-xs font-medium text-primary hover:underline">View photo</a>
                                     @endif
                                 </td>
                                 <td class="px-3 py-2">{{ $line['by'] }}</td>
@@ -318,6 +254,7 @@
                                 <td class="whitespace-nowrap px-3 py-2 text-right font-semibold">{{ $money($line['after']) }}</td>
                                 @if($isAdmin)
                                     <td class="px-3 py-2 text-right">
+                                        <div class="flex justify-end gap-1">
                                         @if(! empty($line['movement']) && ! $line['movement']->voided_at)
                                             <form method="POST" action="{{ route('admin.petty-cash.destroy', $line['movement']) }}" x-data @submit="const reason = prompt('Why void this line?'); if (!reason) { $event.preventDefault(); return; } $el.querySelector('[name=void_reason]').value = reason">
                                                 @csrf @method('DELETE')
@@ -325,6 +262,13 @@
                                                 <button class="h-8 rounded-md border border-border px-2 text-xs dark:border-gray-700">Void</button>
                                             </form>
                                         @endif
+                                        @if(! empty($line['movement']) && $isSuperAdmin)
+                                            <form method="POST" action="{{ route('admin.petty-cash.force-destroy', $line['movement']) }}" onsubmit="return confirm('Delete this line permanently? It will no longer show in Shop Cash or the Z-Reading.')">
+                                                @csrf @method('DELETE')
+                                                <button class="h-8 rounded-md border border-red-300 px-2 text-xs text-red-700 hover:bg-red-50 dark:border-red-900">Delete</button>
+                                            </form>
+                                        @endif
+                                        </div>
                                     </td>
                                 @endif
                             </tr>
@@ -349,7 +293,7 @@
                     <span>{{ $day['pending']->count() }}{{ $day['pending']->isNotEmpty() ? ' — Z-Reading blocked' : '' }}</span>
                 </div>
             </div>
-            <p class="mt-2 text-xs text-muted">After the Z-Reading is saved, the float left in the drawer becomes tomorrow's first line here automatically. Nobody types it.</p>
+            <p class="mt-2 text-xs text-muted">At closing all the counted cash is taken. Tomorrow starts with Step 1: count the new starting money.</p>
         </div>
     </div>
 
