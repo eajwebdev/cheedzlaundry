@@ -6,7 +6,7 @@
 @php
     $isAdmin = auth()->user()->isAdmin();
     $drawerNow = $drawerNow ?? null;
-    // Payroll runs Saturday to Friday and is paid on Saturday.
+    // New payroll defaults to last Saturday to Friday; the form can switch it to 2 weeks, monthly or custom dates.
     $salaryPeriodStart = today()->previous(\Illuminate\Support\Carbon::SATURDAY)->toDateString();
     $salaryPeriodEnd = today()->previous(\Illuminate\Support\Carbon::SATURDAY)->addDays(6)->toDateString();
     $formBranchId = (string) ($formBranchId ?? request('branch_id', auth()->user()->branch_id ?: ($branches->first()?->id ?? '')));
@@ -55,6 +55,51 @@
         previousDate: @js(old('expense_date', $formDate)),
         salaryPeriodStart: @js(old('salary_period_start', $salaryPeriodStart)),
         salaryPeriodEnd: @js(old('salary_period_end', $salaryPeriodEnd)),
+        // Pay period: weekly, every 2 weeks, monthly, or any custom dates.
+        payPeriod: @js(old('pay_period', 'weekly')),
+        lastSuggestedPay: null,
+        isoDate(date) {
+            const pad = value => String(value).padStart(2, '0');
+            return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+        },
+        periodEndFor(start, period) {
+            const [year, month, day] = String(start).split('-').map(Number);
+            if (!year || !month || !day) return null;
+            if (period === 'weekly') return this.isoDate(new Date(year, month - 1, day + 6));
+            if (period === 'biweekly') return this.isoDate(new Date(year, month - 1, day + 13));
+            if (period === 'monthly') return this.isoDate(new Date(year, month, day - 1));
+            return null;
+        },
+        applyPayPeriod() {
+            const end = this.periodEndFor(this.salaryPeriodStart, this.payPeriod);
+            if (end) this.salaryPeriodEnd = end;
+            this.refreshSuggestedPay();
+        },
+        guessPayPeriod() {
+            for (const period of ['weekly', 'biweekly', 'monthly']) {
+                if (this.periodEndFor(this.salaryPeriodStart, period) === this.salaryPeriodEnd) return period;
+            }
+            return 'custom';
+        },
+        get periodDays() {
+            const start = new Date(this.salaryPeriodStart + 'T00:00:00');
+            const end = new Date(this.salaryPeriodEnd + 'T00:00:00');
+            const days = Math.round((end - start) / 86400000) + 1;
+            return Number.isFinite(days) && days > 0 ? days : 0;
+        },
+        suggestedPay(employee) {
+            const monthly = Number(employee?.monthly_salary || 0);
+            if (!monthly) return null;
+            const pay = { weekly: monthly * 12 / 52, biweekly: monthly * 12 / 26, monthly }[this.payPeriod] ?? monthly * 12 / 365 * this.periodDays;
+            return pay > 0 ? pay.toFixed(2) : null;
+        },
+        // Only replaces an amount the form itself suggested; a typed amount is never changed.
+        refreshSuggestedPay() {
+            if (this.lastSuggestedPay === null || String(this.split.drawer) !== this.lastSuggestedPay || Number(this.split.gcash || 0) || Number(this.split.bank || 0)) return;
+            const employee = this.employees.find(item => item.id === String(this.salaryEmployeeId));
+            const pay = this.suggestedPay(employee);
+            if (pay) this.split.drawer = this.lastSuggestedPay = pay;
+        },
         billTypeOptions: @js($billTypeOptions),
         billType: @js(old('bill_type', '')),
         periodStart: @js(old('period_start', '')),
@@ -171,6 +216,8 @@
             this.salaryEmployeeId = String(values.attendance_employee_id ?? '');
             this.salaryPeriodStart = values.salary_period_start || this.defaults.salary_period_start;
             this.salaryPeriodEnd = values.salary_period_end || this.defaults.salary_period_end;
+            this.payPeriod = this.guessPayPeriod();
+            this.lastSuggestedPay = null;
             this.billType = values.bill_type || '';
             this.periodStart = values.period_start || '';
             this.periodEnd = values.period_end || '';
@@ -209,8 +256,11 @@
         salaryEmployeeChanged() {
             const employee = this.employees.find(item => item.id === String(this.salaryEmployeeId));
             if (!employee) return;
-            // Suggest one week's pay (payroll is weekly).
-            if (!this.payrollTotal) this.split.drawer = (Number(employee.monthly_salary || 0) * 12 / 52).toFixed(2);
+            // Suggest the pay for the chosen period (weekly, 2 weeks, monthly or the custom days).
+            if (!this.payrollTotal || (this.lastSuggestedPay !== null && String(this.split.drawer) === this.lastSuggestedPay)) {
+                const pay = this.suggestedPay(employee);
+                if (pay) this.split.drawer = this.lastSuggestedPay = pay;
+            }
             if (!this.expenseTitle) this.expenseTitle = `Salary - ${employee.name}`;
         }
     }"
@@ -299,8 +349,17 @@
                                     </template>
                                 </select>
                             </label>
-                            <label class="text-sm font-medium">Week start (Sat)<input type="date" name="salary_period_start" x-model="salaryPeriodStart" required class="mt-1.5 h-9 w-full rounded-md border border-border bg-white px-3 text-sm dark:border-gray-700 dark:bg-gray-900"></label>
-                            <label class="text-sm font-medium">Week end (Fri)<input type="date" name="salary_period_end" x-model="salaryPeriodEnd" required class="mt-1.5 h-9 w-full rounded-md border border-border bg-white px-3 text-sm dark:border-gray-700 dark:bg-gray-900"></label>
+                            <label class="text-sm font-medium">Pay period
+                                <select name="pay_period" x-model="payPeriod" @change="applyPayPeriod()" class="mt-1.5 h-9 w-full rounded-md border border-border bg-white px-3 text-sm dark:border-gray-700 dark:bg-gray-900">
+                                    <option value="weekly">Weekly (7 days)</option>
+                                    <option value="biweekly">Every 2 weeks (14 days)</option>
+                                    <option value="monthly">Monthly</option>
+                                    <option value="custom">Custom dates</option>
+                                </select>
+                            </label>
+                            <label class="text-sm font-medium">Period start<input type="date" name="salary_period_start" x-model="salaryPeriodStart" @change="applyPayPeriod()" required class="mt-1.5 h-9 w-full rounded-md border border-border bg-white px-3 text-sm dark:border-gray-700 dark:bg-gray-900"></label>
+                            <label class="text-sm font-medium md:col-start-2">Period end<input type="date" name="salary_period_end" x-model="salaryPeriodEnd" :min="salaryPeriodStart" @change="payPeriod = guessPayPeriod(); refreshSuggestedPay()" required class="mt-1.5 h-9 w-full rounded-md border border-border bg-white px-3 text-sm dark:border-gray-700 dark:bg-gray-900"></label>
+                            <p class="self-end pb-2 text-xs text-muted md:col-start-3" x-show="periodDays" x-text="periodDays + (periodDays === 1 ? ' day' : ' days') + ' covered'"></p>
                             <p class="text-xs text-muted md:col-span-3">How much from each source?</p>
                             <label class="text-sm font-medium">Cash from the drawer<input type="number" min="0" step="0.01" inputmode="decimal" name="split[drawer]" x-model="split.drawer" class="mt-1.5 h-9 w-full rounded-md border border-border bg-white px-3 text-sm dark:border-gray-700 dark:bg-gray-900"></label>
                             <label class="text-sm font-medium">Shop GCash<input type="number" min="0" step="0.01" inputmode="decimal" name="split[gcash]" x-model="split.gcash" class="mt-1.5 h-9 w-full rounded-md border border-border bg-white px-3 text-sm dark:border-gray-700 dark:bg-gray-900"></label>
@@ -314,7 +373,7 @@
                         </div>
                     </template>
 
-                    <label class="text-sm font-medium md:col-span-2">Short note<input name="title" x-model="expenseTitle" required :placeholder="isPayroll ? 'Weekly payroll, 4 staff' : 'Detergent stock, gas, utilities...'" class="mt-1.5 h-9 w-full rounded-md border border-border bg-white px-3 text-sm dark:border-gray-700 dark:bg-gray-950"></label>
+                    <label class="text-sm font-medium md:col-span-2">Short note<input name="title" x-model="expenseTitle" required :placeholder="isPayroll ? 'Payroll, 4 staff' : 'Detergent stock, gas, utilities...'" class="mt-1.5 h-9 w-full rounded-md border border-border bg-white px-3 text-sm dark:border-gray-700 dark:bg-gray-950"></label>
                     <label class="text-sm font-medium md:col-span-2">Reference<input name="reference_no" x-model="referenceNo" class="mt-1.5 h-9 w-full rounded-md border border-border bg-white px-3 text-sm dark:border-gray-700 dark:bg-gray-950"></label>
                     <label class="text-sm font-medium md:col-span-2">Remarks<textarea name="remarks" x-model="remarks" rows="2" class="mt-1.5 w-full rounded-md border border-border bg-white px-3 py-2 text-sm dark:border-gray-700 dark:bg-gray-950"></textarea></label>
 

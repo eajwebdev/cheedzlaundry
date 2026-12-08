@@ -72,7 +72,12 @@
         @if($opening)
             <div class="mt-2 flex flex-wrap items-center justify-between gap-2 text-sm">
                 <p>Opened at {{ $opening->opened_at->format('g:i A') }} by {{ $opening->opener?->name }} with {{ $money($opening->counted_amount) }} starting money in the drawer.{{ $opening->reason ? ' Note: '.$opening->reason : '' }}</p>
-                @if($isAdmin && ! $day['z_reading'])
+                @if($isSuperAdmin)
+                    <form method="POST" action="{{ route('admin.petty-cash.reopen', $opening) }}" onsubmit="return confirm('Delete this starting money count? The day will need to be opened again.')">
+                        @csrf @method('DELETE')
+                        <button class="inline-flex h-9 items-center gap-1 rounded-md border border-red-300 px-3 text-xs font-medium text-red-700 hover:bg-red-50 dark:border-red-900"><span data-lucide="trash" class="h-3.5 w-3.5"></span>Delete opening</button>
+                    </form>
+                @elseif($isAdmin && ! $day['z_reading'])
                     <form method="POST" action="{{ route('admin.petty-cash.reopen', $opening) }}" onsubmit="return confirm('Remove this opening so the starting money can be counted again?')">
                         @csrf @method('DELETE')
                         <button class="h-9 rounded-md border border-border px-3 text-xs font-medium hover:bg-smoke dark:border-gray-700">Reopen (admin)</button>
@@ -264,6 +269,12 @@
                                         @endif
                                         @if(! empty($line['movement']) && $isSuperAdmin)
                                             <form method="POST" action="{{ route('admin.petty-cash.force-destroy', $line['movement']) }}" onsubmit="return confirm('Delete this line permanently? It will no longer show in Shop Cash or the Z-Reading.')">
+                                                @csrf @method('DELETE')
+                                                <button class="inline-flex h-8 items-center gap-1 rounded-md border border-red-300 px-2 text-xs text-red-700 hover:bg-red-50 dark:border-red-900"><span data-lucide="trash" class="h-3.5 w-3.5"></span>Delete</button>
+                                            </form>
+                                        @endif
+                                        @if(! empty($line['expense']) && $isSuperAdmin)
+                                            <form method="POST" action="{{ route('admin.expenses.destroy', $line['expense']) }}" onsubmit="return confirm('Delete this expense permanently? It is removed from Expenses, Shop Cash and reports.')">
                                                 @csrf @method('DELETE')
                                                 <button class="inline-flex h-8 items-center gap-1 rounded-md border border-red-300 px-2 text-xs text-red-700 hover:bg-red-50 dark:border-red-900"><span data-lucide="trash" class="h-3.5 w-3.5"></span>Delete</button>
                                             </form>

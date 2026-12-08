@@ -7,6 +7,7 @@ use App\Models\AccountsPayable;
 use App\Models\AttendanceEmployee;
 use App\Models\Branch;
 use App\Models\BranchExpense;
+use App\Models\MoneyMovement;
 use App\Models\ZReading;
 use App\Support\Activity;
 use App\Support\ExpenseReceipt;
@@ -448,17 +449,29 @@ class ExpenseController extends Controller
         }
 
         $expense->loadMissing('accountsPayable.payments');
+        $repayments = $expense->accountsPayable?->payments ?? collect();
 
-        if ($expense->accountsPayable?->payments->isNotEmpty()) {
+        // Only the super admin may delete an expense the owner was already paid back for.
+        if ($repayments->isNotEmpty() && ! $request->user()->isSuperAdmin()) {
             return back()->with('error', 'This expense already has payable repayments and cannot be deleted.');
         }
 
         $receiptPath = $expense->receipt_path;
 
-        DB::transaction(function () use ($expense): void {
+        DB::transaction(function () use ($request, $expense, $repayments): void {
+            Activity::log($request, 'expense_deleted', $expense, [
+                'before' => $expense->only(['title', 'category', 'amount', 'drawer_amount', 'gcash_amount', 'bank_amount', 'owner_amount', 'drawer_status', 'expense_date', 'attendance_employee_id', 'salary_period_start', 'salary_period_end']),
+                'repayments_removed' => $repayments->count(),
+            ], $expense->branch_id);
+
             $payable = $expense->accountsPayable;
+            // The repayments' cash-out lines go with them, so Shop Cash does not keep money that left for a deleted expense.
+            $movementIds = $repayments->pluck('money_movement_id')->filter()->all();
             $expense->delete();
             $payable?->delete();
+            if ($movementIds !== []) {
+                MoneyMovement::query()->whereKey($movementIds)->delete();
+            }
         });
 
         ExpenseReceipt::delete($receiptPath);

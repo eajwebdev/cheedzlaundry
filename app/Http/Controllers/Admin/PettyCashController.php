@@ -117,11 +117,14 @@ class PettyCashController extends Controller
         $branchId = (int) $cashOpening->branch_id;
         $date = $cashOpening->business_date->toDateString();
         $day = ShopCash::day($branchId, $date);
-        if ($day['z_reading']) {
-            throw ValidationException::withMessages(['opening' => 'The Z-Reading for this day is saved. The opening can no longer be removed.']);
-        }
-        if (MoneyMovement::query()->where('branch_id', $branchId)->whereDate('movement_date', $date)->whereNull('voided_at')->exists()) {
-            throw ValidationException::withMessages(['opening' => 'Void this day\'s cash movements first, then count the starting money again.']);
+        // The super admin may remove an opening at any time; an admin only before cash moved or the day closed.
+        if (! $request->user()->isSuperAdmin()) {
+            if ($day['z_reading']) {
+                throw ValidationException::withMessages(['opening' => 'The Z-Reading for this day is saved. The opening can no longer be removed.']);
+            }
+            if (MoneyMovement::query()->where('branch_id', $branchId)->whereDate('movement_date', $date)->whereNull('voided_at')->exists()) {
+                throw ValidationException::withMessages(['opening' => 'Void this day\'s cash movements first, then count the starting money again.']);
+            }
         }
 
         Activity::log($request, 'cash_opening_reopened', $cashOpening, ['before' => $cashOpening->only(['counted_amount', 'reason', 'opened_by'])], $branchId);
@@ -354,6 +357,7 @@ class PettyCashController extends Controller
                 'amount' => $expense->drawerEffect(),
                 'system' => true,
                 'tone' => $expense->drawer_status === 'disputed' ? 'disputed' : null,
+                'expense' => $expense,
             ]);
 
         $running = 0.0;

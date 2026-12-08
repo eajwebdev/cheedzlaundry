@@ -350,6 +350,72 @@ class ShopCashTest extends TestCase
         $this->assertModelExists($opening);
     }
 
+    public function test_super_admin_can_delete_the_opening_any_time(): void
+    {
+        $this->openMatching();
+        $this->actingAs($this->attendant)
+            ->post(route('admin.petty-cash.store'), $this->day(['type' => 'owner_out', 'amount' => 100, 'person_name' => 'Owner']))
+            ->assertSessionHasNoErrors();
+        ZReading::query()->create(['branch_id' => $this->branch->id, 'reading_number' => 'ZR-NOV06', 'business_date' => self::DATE, 'signature_name' => 'x']);
+        $opening = CashOpening::query()->sole();
+        $superAdmin = User::factory()->create(['role' => 'super_admin']);
+
+        $this->actingAs($superAdmin)->get(route('admin.petty-cash.index', ['branch_id' => $this->branch->id, 'movement_date' => self::DATE]))
+            ->assertOk()
+            ->assertSee('Delete opening');
+        $this->actingAs($superAdmin)->delete(route('admin.petty-cash.reopen', $opening))->assertSessionHasNoErrors();
+
+        $this->assertModelMissing($opening);
+    }
+
+    public function test_payroll_can_be_weekly_every_two_weeks_or_monthly_for_the_same_employee(): void
+    {
+        $employee = $this->employee();
+        $payroll = fn (string $start, string $end) => $this->expense([
+            'branch_id' => $this->branch->id,
+            'category' => 'payroll',
+            'paid_with' => null,
+            'amount' => null,
+            'title' => 'Salary - Ana Cruz',
+            'attendance_employee_id' => $employee->id,
+            'salary_period_start' => $start,
+            'salary_period_end' => $end,
+            'split' => ['gcash' => 1500],
+        ]);
+
+        foreach ([['2026-10-17', '2026-10-23'], ['2026-10-24', '2026-11-06'], ['2026-09-01', '2026-09-30'], ['2026-11-07', '2026-11-09']] as [$start, $end]) {
+            $this->actingAs($this->admin)->post(route('admin.expenses.store'), $payroll($start, $end))->assertSessionHasNoErrors();
+        }
+        // The exact same employee and period twice is still a mistake.
+        $this->actingAs($this->admin)->post(route('admin.expenses.store'), $payroll('2026-10-24', '2026-11-06'))
+            ->assertSessionHasErrors('attendance_employee_id');
+
+        $this->assertSame(4, BranchExpense::query()->where('expense_type', 'payroll')->count());
+    }
+
+    public function test_super_admin_deletes_a_payroll_from_shop_cash(): void
+    {
+        $this->openMatching();
+        $this->actingAs($this->admin)->post(route('admin.expenses.store'), $this->expense([
+            'branch_id' => $this->branch->id,
+            'category' => 'payroll', 'paid_with' => null, 'amount' => null, 'title' => 'Salary - Ana Cruz',
+            'attendance_employee_id' => $this->employee()->id,
+            'salary_period_start' => '2026-10-31', 'salary_period_end' => '2026-11-06',
+            'split' => ['drawer' => 100],
+        ]))->assertSessionHasNoErrors();
+        $expense = BranchExpense::query()->sole();
+        $superAdmin = User::factory()->create(['role' => 'super_admin']);
+
+        $this->actingAs($this->attendant)->delete(route('admin.expenses.destroy', $expense))->assertForbidden();
+        $this->actingAs($superAdmin)->get(route('admin.petty-cash.index', ['branch_id' => $this->branch->id, 'movement_date' => self::DATE]))
+            ->assertOk()
+            ->assertSee(route('admin.expenses.destroy', $expense));
+        $this->actingAs($superAdmin)->delete(route('admin.expenses.destroy', $expense))->assertSessionHasNoErrors();
+
+        $this->assertModelMissing($expense);
+        $this->assertTrue(ActivityLog::query()->where('action', 'expense_deleted')->exists());
+    }
+
     public function test_expense_and_bill_save_without_a_receipt_photo(): void
     {
         $this->openMatching();
