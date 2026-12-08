@@ -265,7 +265,7 @@
                                         @if(! empty($line['movement']) && $isSuperAdmin)
                                             <form method="POST" action="{{ route('admin.petty-cash.force-destroy', $line['movement']) }}" onsubmit="return confirm('Delete this line permanently? It will no longer show in Shop Cash or the Z-Reading.')">
                                                 @csrf @method('DELETE')
-                                                <button class="h-8 rounded-md border border-red-300 px-2 text-xs text-red-700 hover:bg-red-50 dark:border-red-900">Delete</button>
+                                                <button class="inline-flex h-8 items-center gap-1 rounded-md border border-red-300 px-2 text-xs text-red-700 hover:bg-red-50 dark:border-red-900"><span data-lucide="trash" class="h-3.5 w-3.5"></span>Delete</button>
                                             </form>
                                         @endif
                                         </div>
